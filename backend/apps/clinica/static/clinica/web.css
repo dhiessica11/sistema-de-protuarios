@@ -12,3 +12,8 @@
 .avaliacao summary{cursor:pointer;font-weight:700;color:#206f58}.avaliacao details{margin:16px 0}.avaliacao .opcao-label input[type=checkbox]{width:auto}
 
 .avaliacao form[hidden]{display:none}
+
+.busca-pacientes{display:grid;gap:8px;margin:0 0 16px}
+.busca-pacientes label{font-size:.85rem;font-weight:650}
+.busca-pacientes input{min-width:0;width:100%;border:1px solid #ccdcd0;border-radius:8px;padding:10px;font:inherit}
+.busca-pacientes div{display:flex;flex-wrap:wrap;gap:8px}

@@ -19,6 +19,8 @@
   let consultaEvolucao = 0;
   let selecionado = null;
   let requisicao = 0;
+  let consultaPacientes = 0;
+  let filtroProntuario = '';
 
   function elemento(tag, texto, classe) {
     const el = document.createElement(tag);
@@ -44,11 +46,20 @@
     }
   }
   async function carregarPacientes(pagina = 1) {
+    const atual = ++consultaPacientes;
+    const filtro = filtroProntuario;
+    const parametros = new URLSearchParams({page:pagina});
+    if (filtro) parametros.set('numero_prontuario', filtro);
     pacientes.textContent = 'Carregando pacientes…';
+    paginas.replaceChildren();
     try {
-      const dados = await obter(`/api/v1/pacientes/?page=${encodeURIComponent(pagina)}`);
+      const dados = await obter(`/api/v1/pacientes/?${parametros}`);
+      if (atual !== consultaPacientes) return;
       pacientes.replaceChildren();
-      if (!dados.results.length) pacientes.append(elemento('p', 'Nenhum paciente disponível para seu perfil.', 'ajuda'));
+      if (!dados.results.length) {
+        const mensagem = filtro ? 'Nenhum paciente disponível com esse número.' : 'Nenhum paciente disponível para seu perfil.';
+        pacientes.append(elemento('p', mensagem, 'ajuda'));
+      }
       for (const paciente of dados.results) {
         const botao = elemento('button', '', 'paciente');
         botao.type = 'button';
@@ -57,8 +68,18 @@
         pacientes.append(botao);
       }
       paginar(paginas, dados, carregarPacientes);
-    } catch (erro) { pacientes.textContent = erro.message; paginas.replaceChildren(); }
+    } catch (erro) { if (atual === consultaPacientes) pacientes.textContent = erro.message; }
   }
+  const buscaPacientes = document.querySelector('#busca-pacientes');
+  buscaPacientes.addEventListener('submit', evento => {
+    evento.preventDefault();
+    filtroProntuario = document.querySelector('#numero-prontuario-busca').value.trim();
+    carregarPacientes();
+  });
+  buscaPacientes.addEventListener('reset', () => {
+    filtroProntuario = '';
+    carregarPacientes();
+  });
   function selecionar(paciente) {
     selecionado = paciente;
     if (fono) for (const tipo of ['avaliacao', 'plano', 'sessao']) { document.querySelector(`#edicao-${tipo}`).textContent = ''; document.querySelector(`#cancelar-${tipo}`).hidden = true; }

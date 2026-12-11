@@ -34,3 +34,10 @@ sem reaplicar automaticamente as mudanças do formulário anterior. Essa confer�
 é usada pela interface; chamadas antigas à API que não enviam a versão mantêm o
 comportamento anterior. Mudança de responsável principal, guarda e situação clínica
 não é feita por estes formulários e continua sujeita aos fluxos e permissões próprios.
+
+## Localizar um prontuário
+
+Na lista de **Pacientes**, informe o número completo do prontuário, como
+`ED-2026-0001`, e clique em **Buscar**. O resultado inclui apenas pacientes que
+seu perfil pode acessar. Use **Limpar busca** para voltar à lista completa do seu
+perfil. A busca não usa nome, CPF nem conteúdo clínico.

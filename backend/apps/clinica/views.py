@@ -71,17 +71,21 @@ class PacienteViewSet(viewsets.ModelViewSet):
         if not user.is_authenticated:
             return Paciente.objects.none()
         if user.eh_admin:
-            return Paciente.objects.order_by("id")
-        if user.eh_profissional_clinico:
-            return (
-                Paciente.objects.filter(
-                    equipe__profissional=user,
-                    equipe__ativo=True,
-                )
-                .order_by("id")
-                .distinct()
-            )
-        return Paciente.objects.none()
+            pacientes = Paciente.objects.all()
+        elif user.eh_profissional_clinico:
+            pacientes = Paciente.objects.filter(
+                equipe__profissional=user,
+                equipe__ativo=True,
+            ).distinct()
+        else:
+            return Paciente.objects.none()
+        if self.action == "list":
+            numero = self.request.query_params.get("numero_prontuario", "").strip().upper()
+            if len(numero) > 20:
+                raise ValidationError({"numero_prontuario": "Informe até 20 caracteres."})
+            if numero:
+                pacientes = pacientes.filter(numero_prontuario=numero)
+        return pacientes.order_by("id")
 
     def perform_create(self, serializer):
         serializer.save(criado_por=self.request.user)
