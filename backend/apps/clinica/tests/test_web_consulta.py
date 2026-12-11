@@ -63,6 +63,38 @@ def test_ti_nao_acessa_tela():
     assert client.get("/").status_code == 403
 
 
+@override_settings(WEB_CONSULTA_HABILITADA=True)
+def test_busca_numero_prontuario_preserva_escopo():
+    fono = FonoFactory()
+    paciente, sem_vinculo, vinculo_inativo = PacienteFactory.create_batch(3)
+    PacienteEquipeFactory(paciente=paciente, profissional=fono)
+    PacienteEquipeFactory(paciente=vinculo_inativo, profissional=fono, ativo=False)
+    web = Client()
+    web.force_login(fono)
+    assert b'id="numero-prontuario-busca"' in web.get("/").content
+
+    client = APIClient()
+    client.force_authenticate(fono)
+    url = "/api/v1/pacientes/"
+    resposta = client.get(url, {"numero_prontuario": f" {paciente.numero_prontuario.lower()} "})
+    assert resposta.status_code == 200
+    assert resposta.data["count"] == 1
+    assert resposta.data["results"][0]["numero_prontuario"] == paciente.numero_prontuario
+
+    for numero in (sem_vinculo.numero_prontuario, vinculo_inativo.numero_prontuario, "ED-"):
+        resposta = client.get(url, {"numero_prontuario": numero})
+        assert resposta.status_code == 200
+        assert resposta.data["results"] == []
+
+    assert client.get(url, {"numero_prontuario": " "}).data["count"] == 1
+    assert client.get(url, {"numero_prontuario": "X" * 21}).status_code == 400
+
+    client.force_authenticate(AdminFactory())
+    resposta = client.get(url, {"numero_prontuario": sem_vinculo.numero_prontuario})
+    assert resposta.data["count"] == 1
+    assert resposta.data["results"][0]["numero_prontuario"] == sem_vinculo.numero_prontuario
+
+
 def test_filtro_paciente_mantem_privacidade_e_escopo():
     paciente, outro = PacienteFactory(), PacienteFactory()
     fono, to = FonoFactory(), TOFactory()

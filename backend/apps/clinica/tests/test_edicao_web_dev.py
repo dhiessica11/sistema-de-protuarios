@@ -73,6 +73,43 @@ def test_conflito_em_responsavel_e_contato_sem_justificativa():
     assert responsavel.nome_cifrado != "Outro nome"
 
 
+@pytest.mark.parametrize(
+    "rota,factory", [("pacientes", PacienteFactory), ("responsaveis", ResponsavelFactory)]
+)
+@override_settings(**OPCOES)
+def test_reabrir_cadastro_usa_versao_atual_apos_conflito(rota, factory):
+    cadastro = factory()
+    primeira, segunda = APIClient(), APIClient()
+    primeira.force_authenticate(AdminFactory())
+    segunda.force_authenticate(AdminFactory())
+    url = f"/api/v1/{rota}/{cadastro.pk}/"
+    versao_inicial = primeira.get(url).data["atualizado_em"]
+
+    assert (
+        segunda.patch(
+            url, {"telefone_cifrado": "123456", "versao_esperada": versao_inicial}, format="json"
+        ).status_code
+        == 200
+    )
+    assert (
+        primeira.patch(
+            url, {"telefone_cifrado": "654321", "versao_esperada": versao_inicial}, format="json"
+        ).status_code
+        == 409
+    )
+
+    dados_atuais = primeira.get(url).data
+    assert dados_atuais["telefone_cifrado"] == "123456"
+    assert dados_atuais["atualizado_em"] != versao_inicial
+    resposta = primeira.patch(
+        url,
+        {"telefone_cifrado": "654321", "versao_esperada": dados_atuais["atualizado_em"]},
+        format="json",
+    )
+    assert resposta.status_code == 200
+    assert resposta.data["telefone_cifrado"] == "654321"
+
+
 @override_settings(**OPCOES)
 def test_somente_admin_ve_editores():
     c = Client()
