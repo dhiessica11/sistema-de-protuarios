@@ -49,6 +49,20 @@ consulta o catálogo de vulnerabilidades e falha também se não conseguir compl
 a consulta. Nenhum erro é ignorado no CI. Resultado limpo é uma verificação das
 vulnerabilidades conhecidas naquele momento, não uma garantia geral de segurança.
 
+## Dependências dos testes de navegador
+
+Playwright e suas dependências ficam em `backend/requirements-browser.lock`,
+separadas do lock usado pela aplicação. A verificação de navegador instala os
+dois locks, mas o Docker da aplicação não instala o lock de navegador. Para
+atualizá-lo, ajuste `backend/requirements-browser.in` e rode, em `backend/`:
+
+```bash
+pip-compile --generate-hashes --no-emit-index-url --no-emit-trusted-host \
+  --output-file requirements-browser.lock requirements-browser.in
+```
+
+Depois rode a [verificação de navegador](clinica/avaliacoes-fono-fluxo-teste.md#teste-de-navegador).
+
 ## Compatibilidade Django 5.2
 
 O backend migrou de Django 5.1 para 5.2 LTS para receber as correções disponíveis.

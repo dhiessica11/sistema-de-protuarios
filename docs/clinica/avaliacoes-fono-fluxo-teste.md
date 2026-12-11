@@ -45,18 +45,25 @@ instrumentos validados. As bases de dados de desenvolvimento não são de produ�
 
 ## Teste de navegador
 
+No GitHub Actions, a verificação **Fono (navegador)** roda em PRs para
+`desenvolvimento` que alteram o backend ou o próprio fluxo de testes. Ela executa
+separadamente da suíte padrão, em Chromium e PostgreSQL descartável, sem acesso
+ao servidor Dell ou a dados de atendimento.
+
+### Executar localmente
+
 Em um ambiente virtual de teste, com as dependências do backend instaladas,
 execute a partir da pasta `backend`. Aponte `DATABASE_URL` para uma instância de
 PostgreSQL isolada de desenvolvimento. O pytest cria o banco de teste e os dados
 fictícios; não use uma base de atendimento.
 
 ```bash
-python -m pip install playwright==1.66.0
-python -m playwright install chromium
-pytest tests_browser/fluxo_fono.py -q
+python -m pip install --require-hashes -r requirements-browser.lock
+python -m playwright install --only-shell chromium
+python -m pytest --ds=config.settings.test tests_browser/fluxo_fono.py -q
 ```
 
 O roteiro verifica login de fono, avaliação, aprovação de objetivo, plano, sessão
 e evolução. Também verifica que a nova sessão não herda a correção anterior e
 que cancelar ou trocar de paciente encerra a correção em todos os formulários.
-O roteiro é optativo e não faz parte do `pytest` padrão.
+Localmente, o roteiro continua optativo e não faz parte do `pytest` padrão.
