@@ -10,6 +10,7 @@
   const adminTeste = document.querySelector('#config-web').dataset.adminTeste === 'true';
   let pacienteEdicao = null;
   let responsavelEdicao = null;
+  const versaoEdicao = {paciente: 0, responsavel: 0};
   let consultaCadastro = 0;
   let consultaResponsaveis = 0;
   let consultaAvaliacao = 0;
@@ -106,8 +107,7 @@
       area.replaceChildren();
       const campos = [['Nome civil', 'nome_civil'], ['Nome social', 'nome_social'], ['CPF', 'cpf'], ['Nascimento', 'data_nascimento'], ['Sexo', 'sexo'], ['Nacionalidade', 'nacionalidade'], ['Naturalidade', 'naturalidade'], ['Endereço', 'endereco_cifrado'], ['Telefone', 'telefone_cifrado'], ['Status', 'status'], ['Encerramento', 'data_encerramento']];
       for (const [rotulo, chave] of campos) if (dados[chave]) area.append(elemento('p', `${rotulo}: ${dados[chave]}`));
-      const editar = elemento('button', 'Editar dados do paciente', 'secundario'); editar.type = 'button';
-      editar.addEventListener('click', () => abrirEdicaoPaciente(dados)); area.append(editar);
+      adicionarBotaoEdicao(area, 'Editar dados do paciente', 'paciente', dados.id);
     } catch (erro) { if (atual === consultaCadastro) area.textContent = erro.message; }
   }
   async function carregarResponsaveis(pagina = 1) {
@@ -125,8 +125,7 @@
         const campos = [['Nome', 'nome'], ['CPF', 'cpf'], ['Vínculo', 'vinculo'], ['Telefone', 'telefone_cifrado'], ['E-mail', 'email'], ['Comprovante', 'comprovante_vinculo_pendente']];
         for (const [rotulo, chave] of campos) if (pessoa[chave]) bloco.append(elemento('p', `${rotulo}: ${pessoa[chave]}`));
         bloco.append(elemento('p', `Ativo: ${pessoa.ativo ? 'sim' : 'não'} · Responsável principal: ${pessoa.eh_responsavel_legal_principal ? 'sim' : 'não'} · Guarda compartilhada: ${pessoa.guarda_compartilhada ? 'sim' : 'não'}`));
-        const editar = elemento('button', 'Editar responsável', 'secundario'); editar.type = 'button';
-        editar.addEventListener('click', () => abrirEdicaoResponsavel(pessoa)); bloco.append(editar);
+        adicionarBotaoEdicao(bloco, 'Editar responsável', 'responsavel', pessoa.id);
         area.append(bloco);
       }
       paginar(nav, dados, carregarResponsaveis);
@@ -176,6 +175,7 @@
     ['editar-email-responsavel', 'email'],
   ];
   function cancelarEdicao(tipo) {
+    versaoEdicao[tipo]++;
     const form = document.querySelector(`#form-editar-${tipo}`);
     form.reset(); form.hidden = true;
     document.querySelector(`#mensagem-editar-${tipo}`).textContent = '';
@@ -188,8 +188,32 @@
     document.querySelector(`#mensagem-editar-${tipo}`).textContent = '';
     form.hidden = false; form.scrollIntoView({behavior:'smooth'});
   }
-  function abrirEdicaoPaciente(dados) { abrirEdicao('paciente', dados, camposPaciente); }
-  function abrirEdicaoResponsavel(dados) { abrirEdicao('responsavel', dados, camposResponsavel); }
+  function adicionarBotaoEdicao(area, rotulo, tipo, id) {
+    const botao = elemento('button', rotulo, 'secundario');
+    const mensagem = elemento('p', '', 'ajuda');
+    botao.type = 'button';
+    mensagem.setAttribute('role', 'status');
+    mensagem.hidden = true;
+    botao.addEventListener('click', async () => {
+      const abertura = ++versaoEdicao[tipo];
+      const rota = tipo === 'paciente' ? 'pacientes' : 'responsaveis';
+      botao.disabled = true;
+      mensagem.textContent = 'Carregando dados atuais…';
+      mensagem.hidden = false;
+      try {
+        const dados = await obter(`/api/v1/${rota}/${encodeURIComponent(id)}/`);
+        if (abertura !== versaoEdicao[tipo] || !botao.isConnected) return;
+        abrirEdicao(tipo, dados, tipo === 'paciente' ? camposPaciente : camposResponsavel);
+        mensagem.hidden = true;
+      } catch (erro) {
+        if (abertura === versaoEdicao[tipo] && botao.isConnected) mensagem.textContent = erro.message;
+      } finally {
+        botao.disabled = false;
+        if (abertura !== versaoEdicao[tipo]) mensagem.hidden = true;
+      }
+    });
+    area.append(botao, mensagem);
+  }
   function diferencas(campos, original) {
     const mudancas = {};
     for (const [id, chave] of campos) {
@@ -206,6 +230,7 @@
     const original = tipo === 'paciente' ? pacienteEdicao : responsavelEdicao;
     if (!original || !selecionado) return;
     const pacienteId = selecionado.id;
+    const abertura = versaoEdicao[tipo];
     const campos = tipo === 'paciente' ? camposPaciente : camposResponsavel;
     const identificacao = tipo === 'paciente' ? ['nome_civil', 'cpf', 'data_nascimento', 'sexo', 'nacionalidade', 'naturalidade'] : ['nome', 'cpf'];
     const mudancas = diferencas(campos, original);
@@ -219,12 +244,15 @@
     const rota = tipo === 'paciente' ? 'pacientes' : 'responsaveis';
     try {
       const atualizado = await enviarCadastro(`/api/v1/${rota}/${encodeURIComponent(original.id)}/`, corpo, form, 'PATCH');
-      if (selecionado?.id !== pacienteId) return;
+      if (abertura !== versaoEdicao[tipo] || selecionado?.id !== pacienteId) return;
       cancelarEdicao(tipo);
+      const fechamento = versaoEdicao[tipo];
       if (tipo === 'paciente') { selecionado = atualizado; nomePaciente.textContent = atualizado.nome_apresentacao; await carregarCadastro(); await carregarPacientes(); }
       else await carregarResponsaveis();
-      document.querySelector(tipo === 'paciente' ? '#dados-cadastrais' : '#responsaveis-admin').prepend(elemento('p', 'Alterações salvas.', 'ajuda'));
-    } catch (erro) { if (selecionado?.id === pacienteId) mensagem.textContent = erro.message; }
+      if (fechamento === versaoEdicao[tipo] && selecionado?.id === pacienteId) {
+        document.querySelector(tipo === 'paciente' ? '#dados-cadastrais' : '#responsaveis-admin').prepend(elemento('p', 'Alterações salvas.', 'ajuda'));
+      }
+    } catch (erro) { if (abertura === versaoEdicao[tipo] && selecionado?.id === pacienteId) mensagem.textContent = erro.message; }
     finally { botao.disabled = false; }
   }
   if (adminTeste) {

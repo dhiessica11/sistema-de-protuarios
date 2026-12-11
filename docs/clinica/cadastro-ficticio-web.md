@@ -29,7 +29,8 @@ identificação alterados e o motivo cifrado.
 
 A tela inclui a versão recebida com o cadastro. Se ele for alterado por outra
 sessão antes do salvamento, a API responde 409 e a pessoa deve cancelar a edição
-e abri-la novamente para revisar os dados atuais. Essa conferência é usada pela
-interface; chamadas antigas à API que não enviam a versão mantêm o comportamento
-anterior. Mudança de responsável principal, guarda e situação clínica não é feita
-por estes formulários e continua sujeita aos fluxos e permissões próprios.
+e abri-la novamente. Ao abrir o editor, a tela busca a versão atual no servidor,
+sem reaplicar automaticamente as mudanças do formulário anterior. Essa conferência
+é usada pela interface; chamadas antigas à API que não enviam a versão mantêm o
+comportamento anterior. Mudança de responsável principal, guarda e situação clínica
+não é feita por estes formulários e continua sujeita aos fluxos e permissões próprios.
