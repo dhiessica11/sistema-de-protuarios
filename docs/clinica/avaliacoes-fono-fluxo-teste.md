@@ -37,6 +37,26 @@ a anterior. Ao corrigir uma avaliação, as novas dificuldades exigem revisão; 
 revisões de avaliações antigas não podem ser usadas em novos planos. Sessões
 corrigidas deixam de ser contabilizadas na evolução, evitando duplicação. A
 visualização e uso de versões antigas continuam disponíveis no histórico.
+Depois de salvar, cancelar uma correção ou trocar de paciente, o formulário volta
+ao modo de novo registro.
 
 Não há importação de planilhas, classificação, cálculo de normas ou avaliação de
 instrumentos validados. As bases de dados de desenvolvimento não são de produção.
+
+## Teste de navegador
+
+Em um ambiente virtual de teste, com as dependências do backend instaladas,
+execute a partir da pasta `backend`. Aponte `DATABASE_URL` para uma instância de
+PostgreSQL isolada de desenvolvimento. O pytest cria o banco de teste e os dados
+fictícios; não use uma base de atendimento.
+
+```bash
+python -m pip install playwright==1.66.0
+python -m playwright install chromium
+pytest tests_browser/fluxo_fono.py -q
+```
+
+O roteiro verifica login de fono, avaliação, aprovação de objetivo, plano, sessão
+e evolução. Também verifica que a nova sessão não herda a correção anterior e
+que cancelar ou trocar de paciente encerra a correção em todos os formulários.
+O roteiro é optativo e não faz parte do `pytest` padrão.

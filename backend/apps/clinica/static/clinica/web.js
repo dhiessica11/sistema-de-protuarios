@@ -82,7 +82,6 @@
   });
   function selecionar(paciente) {
     selecionado = paciente;
-    if (fono) for (const tipo of ['avaliacao', 'plano', 'sessao']) { document.querySelector(`#edicao-${tipo}`).textContent = ''; document.querySelector(`#cancelar-${tipo}`).hidden = true; }
     nomePaciente.textContent = paciente.nome_apresentacao;
     if (adminTeste) { cancelarEdicao('paciente'); cancelarEdicao('responsavel'); document.querySelector('#cadastro-admin').hidden = false; document.querySelector('#form-novo-responsavel').reset(); document.querySelector('#mensagem-responsavel-novo').textContent = ''; carregarCadastro(); carregarResponsaveis(); }
     paginasRegistros.replaceChildren();
@@ -91,7 +90,28 @@
       return;
     }
     carregarRegistros();
-    if (fono) { document.querySelector('#form-avaliacao').reset(); document.querySelector('#mensagem-avaliacao').textContent = ''; areaAvaliacao.hidden = false; document.querySelector('#planos-fono').hidden = false; document.querySelector('#form-plano').reset(); document.querySelector('#mensagem-plano').textContent = ''; document.querySelector('#sessoes-fono').hidden = false; document.querySelector('#evolucao-fono').hidden = false; document.querySelector('#form-evolucao').reset(); document.querySelector('#resultado-evolucao').textContent = 'Selecione um objetivo e um período.'; consultaEvolucao++;  document.querySelector('#form-sessao').reset(); document.querySelector('#tentativas-sessao').replaceChildren(); document.querySelector('#mensagem-sessao').textContent = ''; carregarAvaliacoes(); carregarPlanos(); carregarSessoes(); }
+    if (fono) {
+      for (const tipo of ['avaliacao', 'plano', 'sessao']) {
+        resetarFormularioFono(tipo);
+        document.querySelector(`#mensagem-${tipo}`).textContent = '';
+      }
+      areaAvaliacao.hidden = false;
+      document.querySelector('#planos-fono').hidden = false;
+      document.querySelector('#sessoes-fono').hidden = false;
+      document.querySelector('#evolucao-fono').hidden = false;
+      document.querySelector('#form-evolucao').reset();
+      document.querySelector('#resultado-evolucao').textContent = 'Selecione um objetivo e um período.';
+      consultaEvolucao++;
+      carregarAvaliacoes(); carregarPlanos(); carregarSessoes();
+    }
+  }
+  function resetarFormularioFono(tipo) {
+    document.querySelector(`#form-${tipo}`).reset();
+    // O valor de um input hidden é também seu valor padrão; reset() não o limpa.
+    document.querySelector(`#corrige-${tipo}`).value = '';
+    document.querySelector(`#edicao-${tipo}`).textContent = '';
+    document.querySelector(`#cancelar-${tipo}`).hidden = true;
+    if (tipo === 'sessao') document.querySelector('#tentativas-sessao').replaceChildren();
   }
   async function carregarRegistros(pagina = 1) {
     const atual = ++requisicao;
@@ -411,7 +431,7 @@
     if (dificuldades.length > 50 || dificuldades.some(x => x.length > 500)) { mensagem.textContent = 'Informe até 50 dificuldades de até 500 caracteres cada.'; return; }
     const dados = {paciente: pacienteId, protocolo: document.querySelector('#protocolo').value, data: document.querySelector('#data-avaliacao').value, origem: document.querySelector('#origem-avaliacao').value || null, corrige: document.querySelector('#corrige-avaliacao').value || null, dificuldades_informadas: dificuldades, observacoes: document.querySelector('#observacoes-avaliacao').value};
     mensagem.textContent = ''; botao.disabled = true;
-    try { await enviar('/api/v1/avaliacoes-fono/', dados); if (selecionado.id === pacienteId) { formulario.reset(); document.querySelector('#edicao-avaliacao').textContent = ''; document.querySelector('#cancelar-avaliacao').hidden = true; mensagem.textContent = 'Avaliação salva. Revise as propostas no histórico.'; await carregarAvaliacoes(); } }
+    try { await enviar('/api/v1/avaliacoes-fono/', dados); if (selecionado.id === pacienteId) { resetarFormularioFono('avaliacao'); mensagem.textContent = 'Avaliação salva. Revise as propostas no histórico.'; await carregarAvaliacoes(); } }
     catch (erro) { mensagem.textContent = erro.message; }
     finally { botao.disabled = false; }
   });
@@ -482,7 +502,7 @@
     if (!itens.length || itens.some(item => !item.meta)) { mensagem.textContent = 'Selecione ao menos um objetivo e informe uma meta para cada um.'; return; }
     const dados = {paciente: pacienteId, corrige: document.querySelector('#corrige-plano').value || null, inicio: document.querySelector('#inicio-plano').value, fim: document.querySelector('#fim-plano').value, recursos: document.querySelector('#recursos-plano').value, orientacoes: document.querySelector('#orientacoes-plano').value, itens_informados: itens};
     mensagem.textContent = ''; botao.disabled = true;
-    try { await enviar('/api/v1/planos-fono/', dados); if (selecionado.id === pacienteId) { form.reset(); document.querySelector('#edicao-plano').textContent = ''; document.querySelector('#cancelar-plano').hidden = true; mensagem.textContent = 'Plano de teste salvo sem assinatura.'; await carregarPlanos(); } }
+    try { await enviar('/api/v1/planos-fono/', dados); if (selecionado.id === pacienteId) { resetarFormularioFono('plano'); mensagem.textContent = 'Plano de teste salvo sem assinatura.'; await carregarPlanos(); } }
     catch (erro) { mensagem.textContent = erro.message; }
     finally { botao.disabled = false; }
   });
@@ -553,7 +573,7 @@
     const tentativas = Array.from(document.querySelectorAll('#tentativas-sessao select')).map(select => select.value);
     const dados = {paciente: pacienteId, corrige: document.querySelector('#corrige-sessao').value || null, data: document.querySelector('#data-sessao').value, atividade: document.querySelector('#atividade-sessao').value, objetivo: document.querySelector('#objetivo-sessao').value || null, observacoes: document.querySelector('#observacoes-sessao').value, tentativas};
     mensagem.textContent = ''; botao.disabled = true;
-    try { await enviar('/api/v1/sessoes-fono/', dados); if (selecionado.id === pacienteId) { form.reset(); document.querySelector('#edicao-sessao').textContent = ''; document.querySelector('#cancelar-sessao').hidden = true; document.querySelector('#tentativas-sessao').replaceChildren(); consultaEvolucao++; document.querySelector('#resultado-evolucao').textContent = 'A sessão foi salva. Atualize a evolução para ver os resultados.'; mensagem.textContent = 'Sessão de teste salva sem assinatura.'; await carregarSessoes(); } }
+    try { await enviar('/api/v1/sessoes-fono/', dados); if (selecionado.id === pacienteId) { resetarFormularioFono('sessao'); consultaEvolucao++; document.querySelector('#resultado-evolucao').textContent = 'A sessão foi salva. Atualize a evolução para ver os resultados.'; mensagem.textContent = 'Sessão de teste salva sem assinatura.'; await carregarSessoes(); } }
     catch (erro) { mensagem.textContent = erro.message; }
     finally { botao.disabled = false; }
   });
@@ -596,10 +616,8 @@
     } catch (erro) { if (atual === consultaEvolucao) resultado.textContent = 'Não foi possível carregar a evolução. Confira o período de até 366 dias e tente novamente.'; }
   });
   if (fono) for (const tipo of ['avaliacao', 'plano', 'sessao']) document.querySelector(`#cancelar-${tipo}`).addEventListener('click', () => {
-    document.querySelector(`#form-${tipo}`).reset();
-    document.querySelector(`#edicao-${tipo}`).textContent = '';
-    document.querySelector(`#cancelar-${tipo}`).hidden = true;
-    if (tipo === 'sessao') document.querySelector('#tentativas-sessao').replaceChildren();
+    resetarFormularioFono(tipo);
+    document.querySelector(`#mensagem-${tipo}`).textContent = '';
   });
   carregarPacientes();
 })();
