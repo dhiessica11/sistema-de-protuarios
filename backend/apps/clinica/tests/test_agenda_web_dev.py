@@ -10,9 +10,9 @@ from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
-from apps.clinica.agenda import marcar
+from apps.clinica.agenda import _remarcar, marcar
 from apps.clinica.factories import AdminFactory, PacienteEquipeFactory
-from apps.clinica.models import Agendamento, StatusPaciente
+from apps.clinica.models import Agendamento, RemarcacaoAgendamento, StatusPaciente
 
 
 @pytest.fixture
@@ -261,3 +261,143 @@ def test_filtro_e_apenas_admin_e_datas_limite_nao_geram_links_invalidos(client, 
     assert list(pagina.context["agendamentos"].values_list("paciente_id", flat=True)) == [
         equipe.paciente_id
     ]
+
+
+@pytest.mark.django_db
+def test_remarcacao_em_conflito_mantem_reserva_e_sucesso_preserva_historico(client, cenario):
+    admin, equipe, dia = cenario
+    outra = PacienteEquipeFactory(profissional=equipe.profissional)
+    novo_dia = dia + timedelta(days=1)
+    autor_remarcacao = AdminFactory()
+    client.force_login(admin)
+    assert client.post(url_agenda(dia), payload(equipe)).status_code == 302
+    assert client.post(url_agenda(novo_dia), payload(outra)).status_code == 302
+    item = Agendamento.objects.get(paciente=equipe.paciente)
+    data_antiga = (item.inicio, item.fim)
+    url = reverse(
+        "web-agenda-remarcar",
+        args=[item.pk],
+        query={"filtro_profissional": equipe.profissional_id},
+    )
+    client.force_login(autor_remarcacao)
+    versao = client.get(url).context["form"].initial["versao"]
+    novo_horario = {
+        "dia": novo_dia.isoformat(),
+        "inicio": "09:00",
+        "fim": "09:30",
+        "versao": versao,
+    }
+
+    resposta = client.post(url, novo_horario)
+    assert resposta.status_code == 400
+    assert "horário reservado" in resposta.content.decode()
+    item.refresh_from_db()
+    assert (item.inicio, item.fim) == data_antiga
+    assert not RemarcacaoAgendamento.objects.exists()
+
+    novo_horario.update(inicio="09:30", fim="10:00")
+    resposta = client.post(url, novo_horario)
+    assert resposta.url == url_filtrada(novo_dia, equipe)
+    item.refresh_from_db()
+    assert item.criado_por == admin and item.cancelado_em is None
+    assert (timezone.localdate(item.inicio), timezone.localtime(item.inicio).time()) == (
+        novo_dia,
+        time(9, 30),
+    )
+    mudanca = RemarcacaoAgendamento.objects.get(agendamento=item)
+    assert (mudanca.inicio_anterior, mudanca.fim_anterior) == data_antiga
+    assert (mudanca.novo_inicio, mudanca.novo_fim) == (item.inicio, item.fim)
+    assert mudanca.autor == autor_remarcacao
+    assert Agendamento.objects.count() == 2
+    assert autor_remarcacao.get_full_name() in client.get(url).content.decode()
+
+    # Uma segunda aba com a versão antiga não sobrescreve a remarcação.
+    resposta = client.post(url, {**novo_horario, "inicio": "10:00", "fim": "10:30"})
+    assert resposta.status_code == 409
+    assert RemarcacaoAgendamento.objects.count() == 1
+    item.refresh_from_db()
+    assert item.inicio == mudanca.novo_inicio
+
+    client.force_login(equipe.profissional)
+    assert client.get(url).status_code == 403
+    assert client.post(url, novo_horario).status_code == 403
+    assert not client.get(url_agenda(dia)).context["agendamentos"].exists()
+    assert client.get(url_agenda(novo_dia)).context["agendamentos"].filter(pk=item.pk).exists()
+
+
+@pytest.mark.django_db
+def test_cancelado_e_vinculo_inativo_nao_podem_ser_remarcados(client, cenario):
+    admin, equipe, dia = cenario
+    client.force_login(admin)
+    client.post(url_agenda(dia), payload(equipe))
+    item = Agendamento.objects.get()
+    url = reverse("web-agenda-remarcar", args=[item.pk])
+    dados = {
+        "dia": dia.isoformat(),
+        "inicio": "10:00",
+        "fim": "10:30",
+        "versao": item.atualizado_em.isoformat(),
+    }
+    equipe.ativo = False
+    equipe.save(update_fields=["ativo"])
+    assert client.post(url, dados).status_code == 400
+    client.post(reverse("web-agenda-cancelar", args=[item.pk]))
+    assert client.post(url, dados).status_code == 409
+    assert client.get(url).context["form"] is None
+    assert not RemarcacaoAgendamento.objects.exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_marcacao_e_remarcacao_simultaneas_disputam_o_mesmo_horario(cenario):
+    if connection.vendor != "postgresql":
+        pytest.skip("Bloqueio de linha verificado em PostgreSQL")
+    admin, equipe, dia = cenario
+    outra = PacienteEquipeFactory(profissional=equipe.profissional)
+    inicio = timezone.make_aware(datetime.combine(dia, time(9)))
+    novo_inicio = inicio + timedelta(hours=1)
+    novo_fim = novo_inicio + timedelta(minutes=30)
+    item = marcar(
+        paciente=equipe.paciente,
+        profissional=equipe.profissional,
+        inicio=inicio,
+        fim=inicio + timedelta(minutes=30),
+        criado_por=admin,
+    )
+    barreira = Barrier(2)
+
+    def executar(mover):
+        try:
+            barreira.wait(timeout=10)
+            if mover:
+                _remarcar(
+                    item=item,
+                    inicio=novo_inicio,
+                    fim=novo_fim,
+                    versao=item.atualizado_em,
+                    autor=admin,
+                )
+                return "remarcou"
+            marcar(
+                paciente=outra.paciente,
+                profissional=equipe.profissional,
+                inicio=novo_inicio,
+                fim=novo_fim,
+                criado_por=admin,
+            )
+            return "marcou"
+        except ValidationError as erro:
+            assert "horário reservado" in erro.messages[0]
+            return "conflito"
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        mudanca, marcacao = list(pool.map(executar, [True, False]))
+    assert (mudanca, marcacao) in {("remarcou", "conflito"), ("conflito", "marcou")}
+    assert (
+        Agendamento.objects.filter(inicio=novo_inicio, profissional=equipe.profissional).count()
+        == 1
+    )
+    item.refresh_from_db()
+    assert item.inicio == (novo_inicio if mudanca == "remarcou" else inicio)
+    assert RemarcacaoAgendamento.objects.count() == int(mudanca == "remarcou")

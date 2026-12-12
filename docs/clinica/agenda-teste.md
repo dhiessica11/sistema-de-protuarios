@@ -12,9 +12,13 @@ A agenda funciona somente na interface web de desenvolvimento, com dados fictíc
 6. Use **Cancelar horário** para liberar o intervalo sem apagar o registro. O sistema preserva quem marcou e quem cancelou.
 7. Entre com a conta do profissional. Ela vê apenas os horários atribuídos a ela para pacientes com vínculo ativo, sem opções de marcação nem cancelamento. O perfil TI não acessa a agenda.
 
-A migração `0017_agendamento` cria somente a tabela nova, sem mudar cadastros ou registros clínicos existentes.
+## Remarcação interna
 
-Ficam para as próximas etapas: disponibilidade, duração padronizada, férias, feriados, faltas, recorrência, reagendamento e portal.
+Depois de acertar o horário por telefone, a administração abre **Remarcar horário** ao lado de um atendimento futuro. Informe a nova data, o início e o fim e confirme. Não é preciso cancelar antes: se houver conflito com o paciente ou o profissional, o horário anterior é mantido. Em caso de sucesso, o mesmo atendimento muda de horário e o histórico administrativo conserva os horários anterior e novo e a conta que efetuou a mudança. Não há envio de recado ao responsável nem ação pelo portal.
+
+As migrações `0017_agendamento` e `0018_remarcacaoagendamento` adicionam as tabelas da agenda e do histórico de remarcações sem alterar cadastros ou registros clínicos existentes.
+
+Ficam para as próximas etapas: disponibilidade, duração padronizada, férias, feriados, faltas, recorrência e portal.
 
 ## Testes automatizados
 

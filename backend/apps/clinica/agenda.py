@@ -16,7 +16,15 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST
 
-from .models import Agendamento, Paciente, PacienteEquipe, StatusPaciente, TipoUsuario, Usuario
+from .models import (
+    Agendamento,
+    Paciente,
+    PacienteEquipe,
+    RemarcacaoAgendamento,
+    StatusPaciente,
+    TipoUsuario,
+    Usuario,
+)
 
 TIPOS_CLINICOS = (TipoUsuario.FONO, TipoUsuario.TO, TipoUsuario.PSICO)
 PRIMEIRO_DIA = date(2000, 1, 1)
@@ -45,12 +53,22 @@ def _profissionais():
     )
 
 
-class FiltrosAgenda(forms.Form):
-    dia = forms.DateField(
-        label="Data da agenda",
+def _validar_dia(dia):
+    if not PRIMEIRO_DIA <= dia <= ULTIMO_DIA:
+        raise forms.ValidationError("Escolha uma data entre 2000 e 2099.")
+
+
+def _campo_dia(label):
+    return forms.DateField(
+        label=label,
         input_formats=["%Y-%m-%d"],
+        validators=[_validar_dia],
         widget=forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}),
     )
+
+
+class FiltrosAgenda(forms.Form):
+    dia = _campo_dia("Data da agenda")
 
     def __init__(self, *args, admin, **kwargs):
         super().__init__(*args, **kwargs)
@@ -62,16 +80,8 @@ class FiltrosAgenda(forms.Form):
                 empty_label="Todos os profissionais",
             )
 
-    def clean_dia(self):
-        dia = self.cleaned_data["dia"]
-        if not PRIMEIRO_DIA <= dia <= ULTIMO_DIA:
-            raise forms.ValidationError("Escolha uma data entre 2000 e 2099.")
-        return dia
 
-
-class FormAgendamento(forms.Form):
-    paciente = forms.ModelChoiceField(label="Paciente fictício", queryset=Paciente.objects.none())
-    profissional = EscolhaProfissional(label="Profissional", queryset=Usuario.objects.none())
+class FormHorario(forms.Form):
     inicio = forms.TimeField(
         label="Início",
         input_formats=["%H:%M"],
@@ -83,6 +93,23 @@ class FormAgendamento(forms.Form):
         widget=forms.TimeInput(format="%H:%M", attrs={"type": "time"}),
     )
 
+    def clean(self):
+        dados = super().clean()
+        dia = self.dia_da_marcacao(dados)
+        if dia is not None and {"inicio", "fim"} <= dados.keys():
+            dados["inicio"] = from_current_timezone(datetime.combine(dia, dados["inicio"]))
+            dados["fim"] = from_current_timezone(datetime.combine(dia, dados["fim"]))
+            if dados["fim"] <= dados["inicio"]:
+                self.add_error("fim", "O fim deve ser depois do início, no mesmo dia.")
+        return dados
+
+
+class FormAgendamento(FormHorario):
+    field_order = ["paciente", "profissional", "inicio", "fim"]
+
+    paciente = forms.ModelChoiceField(label="Paciente fictício", queryset=Paciente.objects.none())
+    profissional = EscolhaProfissional(label="Profissional", queryset=Usuario.objects.none())
+
     def __init__(self, *args, dia, **kwargs):
         super().__init__(*args, **kwargs)
         self.dia = dia
@@ -93,22 +120,29 @@ class FormAgendamento(forms.Form):
         )
         self.fields["profissional"].queryset = _profissionais().filter(is_active=True)
 
-    def clean(self):
-        dados = super().clean()
-        if {"inicio", "fim"} <= dados.keys():
-            dados["inicio"] = from_current_timezone(datetime.combine(self.dia, dados["inicio"]))
-            dados["fim"] = from_current_timezone(datetime.combine(self.dia, dados["fim"]))
-            if dados["fim"] <= dados["inicio"]:
-                self.add_error("fim", "O fim deve ser depois do início, no mesmo dia.")
-        return dados
+    def dia_da_marcacao(self, _dados):
+        return self.dia
 
 
-@transaction.atomic
-def marcar(*, paciente, profissional, inicio, fim, criado_por):
-    # Em PostgreSQL, duas marcações concorrentes para a mesma pessoa disputam
-    # o mesmo bloqueio. A verificação abaixo ocorre depois dele, na transação.
-    paciente = Paciente.objects.select_for_update().filter(pk=paciente.pk).first()
-    profissional = Usuario.objects.select_for_update().filter(pk=profissional.pk).first()
+class FormRemarcacao(FormHorario):
+    field_order = ["dia", "inicio", "fim", "versao"]
+
+    dia = _campo_dia("Nova data")
+    versao = forms.DateTimeField(widget=forms.HiddenInput)
+
+    def dia_da_marcacao(self, dados):
+        return dados.get("dia")
+
+
+def _bloquear_pessoas(paciente_id, profissional_id):
+    # A ordem é a mesma para marcar e remarcar. Pedidos que compartilham um
+    # paciente ou profissional só verificam o horário após adquirir o bloqueio.
+    paciente = Paciente.objects.select_for_update().filter(pk=paciente_id).first()
+    profissional = Usuario.objects.select_for_update().filter(pk=profissional_id).first()
+    return paciente, profissional
+
+
+def _validar_horario(paciente, profissional, inicio, fim, *, excluir=None):
     if (
         paciente is None
         or profissional is None
@@ -122,18 +156,60 @@ def marcar(*, paciente, profissional, inicio, fim, criado_por):
         raise forms.ValidationError("Selecione um paciente ativo e um profissional da equipe dele.")
     if inicio <= timezone.now():
         raise forms.ValidationError("Escolha um horário de início no futuro.")
-    if Agendamento.objects.filter(
+    if fim <= inicio:
+        raise forms.ValidationError("O fim deve ser depois do início.")
+    conflitos = Agendamento.objects.filter(
         Q(paciente=paciente) | Q(profissional=profissional),
         cancelado_em__isnull=True,
         inicio__lt=fim,
         fim__gt=inicio,
-    ).exists():
+    )
+    if excluir is not None:
+        conflitos = conflitos.exclude(pk=excluir)
+    if conflitos.exists():
         raise forms.ValidationError(
             "O paciente ou o profissional já tem um horário reservado nesse período."
         )
+
+
+@transaction.atomic
+def marcar(*, paciente, profissional, inicio, fim, criado_por):
+    paciente, profissional = _bloquear_pessoas(paciente.pk, profissional.pk)
+    _validar_horario(paciente, profissional, inicio, fim)
     return Agendamento.objects.create(
         paciente=paciente, profissional=profissional, inicio=inicio, fim=fim, criado_por=criado_por
     )
+
+
+class HorarioDesatualizado(Exception):
+    pass
+
+
+@transaction.atomic
+def _remarcar(*, item, inicio, fim, versao, autor):
+    paciente, profissional = _bloquear_pessoas(item.paciente_id, item.profissional_id)
+    atual = Agendamento.objects.select_for_update().get(pk=item.pk)
+    if (
+        atual.atualizado_em != versao
+        or atual.cancelado_em is not None
+        or atual.inicio <= timezone.now()
+    ):
+        raise HorarioDesatualizado
+    if (inicio, fim) == (atual.inicio, atual.fim):
+        raise forms.ValidationError("O novo dia ou horário deve ser diferente do atual.")
+    _validar_horario(paciente, profissional, inicio, fim, excluir=atual.pk)
+    RemarcacaoAgendamento.objects.create(
+        agendamento=atual,
+        inicio_anterior=atual.inicio,
+        fim_anterior=atual.fim,
+        novo_inicio=inicio,
+        novo_fim=fim,
+        autor=autor,
+    )
+    atual.inicio = inicio
+    atual.fim = fim
+    atual.save(update_fields=["inicio", "fim", "atualizado_em"])
+    return atual
 
 
 def _por_dia(usuario, dia, profissional_id=None):
@@ -245,6 +321,7 @@ def consultar(request):
             "profissional_id": profissional_id,
             "form": form,
             "fuso": timezone.get_current_timezone_name(),
+            "agora": timezone.now(),
             "agendamentos": _por_dia(request.user, dia, profissional_id) if dia is not None else (),
         },
         status=status,
@@ -270,4 +347,89 @@ def cancelar(request, pk):
     filtrar = request.GET.get("filtro_profissional") == str(profissional_id)
     return redirect(
         _url_do_dia(timezone.localdate(agendamento.inicio), profissional_id if filtrar else None)
+    )
+
+
+@never_cache
+@require_http_methods(["GET", "POST"])
+def remarcar(request, pk):
+    if bloqueio := _autorizar(request, admin=True):
+        return bloqueio
+
+    item = get_object_or_404(
+        Agendamento.objects.select_related("paciente", "profissional").only(
+            "inicio",
+            "fim",
+            "atualizado_em",
+            "cancelado_em",
+            "paciente__numero_prontuario",
+            "profissional__username",
+            "profissional__first_name",
+            "profissional__last_name",
+        ),
+        pk=pk,
+    )
+    profissional = item.profissional_id
+    filtro = profissional if request.GET.get("filtro_profissional") == str(profissional) else None
+    inicio_atual = timezone.localtime(item.inicio)
+    status = 200
+    aviso = None
+    form = None
+    if item.inicio > timezone.now() and item.cancelado_em is None:
+        form = FormRemarcacao(
+            request.POST if request.method == "POST" else None,
+            initial={
+                "dia": inicio_atual.date(),
+                "inicio": inicio_atual.time(),
+                "fim": timezone.localtime(item.fim).time(),
+                "versao": item.atualizado_em.isoformat(),
+            },
+        )
+        if request.method == "POST":
+            status = 400
+            if form.is_valid():
+                nova_data = form.cleaned_data["dia"]
+                try:
+                    _remarcar(
+                        item=item,
+                        inicio=form.cleaned_data["inicio"],
+                        fim=form.cleaned_data["fim"],
+                        versao=form.cleaned_data["versao"],
+                        autor=request.user,
+                    )
+                except HorarioDesatualizado:
+                    aviso = "Este agendamento mudou desde que você abriu a tela. Reabra antes de tentar novamente."
+                    status = 409
+                    form = None
+                    item.refresh_from_db(fields=["inicio", "fim", "cancelado_em"])
+                except forms.ValidationError as erro:
+                    form.add_error(None, erro)
+                else:
+                    messages.success(request, "Atendimento remarcado.")
+                    return redirect(_url_do_dia(nova_data, filtro))
+    else:
+        aviso = "Só é possível remarcar atendimentos futuros que não foram cancelados."
+        if request.method == "POST":
+            status = 409
+
+    return render(
+        request,
+        "clinica/agenda-remarcar.html",
+        {
+            "item": item,
+            "form": form,
+            "aviso": aviso,
+            "historico": item.remarcacoes.select_related("autor").only(
+                "inicio_anterior",
+                "fim_anterior",
+                "novo_inicio",
+                "novo_fim",
+                "criada_em",
+                "autor__username",
+                "autor__first_name",
+                "autor__last_name",
+            ),
+            "voltar": _url_do_dia(timezone.localdate(item.inicio), filtro),
+        },
+        status=status,
     )

@@ -24,3 +24,5 @@
 
 .agenda-navegacao{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
 .agenda-navegacao a{text-decoration:none}
+
+.remarcacao-link{display:inline-block;text-decoration:none}
