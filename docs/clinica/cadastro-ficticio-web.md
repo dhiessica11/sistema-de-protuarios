@@ -33,7 +33,7 @@ e abri-la novamente. Ao abrir o editor, a tela busca a versão atual no servidor
 sem reaplicar automaticamente as mudanças do formulário anterior. Essa conferência
 é usada pela interface; chamadas antigas à API que não enviam a versão mantêm o
 comportamento anterior. Mudança de responsável principal, guarda e situação clínica
-não é feita por estes formulários e continua sujeita aos fluxos e permissões próprios.
+não é feita por estes formulários e continua sujeita aos fluxos e permissões próprios. Quando o fluxo administrativo pedir a referência de um comprovante arquivado offline, informe apenas o identificador interno do arquivamento. Não inclua nomes, CPF ou o conteúdo do documento. O upload continua desabilitado.
 
 ## Localizar um prontuário
 

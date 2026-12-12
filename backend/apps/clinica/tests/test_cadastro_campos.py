@@ -18,7 +18,7 @@ from apps.clinica.factories import (
     fake,
 )
 from apps.clinica.models import AlteracaoCadastral, Paciente, Responsavel, TipoUsuario
-from apps.clinica.serializers import PacienteSerializer
+from apps.clinica.serializers import PacienteSerializer, ResponsavelSerializer
 from apps.core.validators import hash_cpf, normalizar_cpf
 
 pytestmark = pytest.mark.django_db
@@ -418,3 +418,26 @@ def test_atualizacao_clinica_nao_desfaz_contato_concorrente(clinico):
     paciente.refresh_from_db()
     assert paciente.status == "pausado"
     assert paciente.telefone_cifrado == "Contato concorrente"
+
+
+def test_referencia_de_comprovante_orienta_a_nao_incluir_dados_pessoais(admin_client):
+    client, _ = admin_client
+    anterior = ResponsavelFactory()
+    candidato = ResponsavelFactory(paciente=anterior.paciente, eh_responsavel_legal_principal=False)
+    serializer = ResponsavelSerializer(instance=candidato)
+    campo = serializer.fields["comprovante_vinculo_pendente"]
+    assert "Não inclua dados pessoais" in campo.help_text
+    # O DRF pode recusar antes pela restrição de unicidade do principal ativo.
+    # Valide a mensagem deste campo sem modificar ou substituir essa restrição.
+    with pytest.raises(ValidationError) as erro:
+        serializer.validate({"eh_responsavel_legal_principal": True})
+    assert "Não inclua dados pessoais" in erro.value.detail["comprovante_vinculo_pendente"]
+
+    resposta = client.patch(
+        f"/api/v1/responsaveis/{candidato.pk}/",
+        {"eh_responsavel_legal_principal": True},
+        format="json",
+    )
+    assert resposta.status_code == 400
+    candidato.refresh_from_db()
+    assert not candidato.eh_responsavel_legal_principal

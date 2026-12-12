@@ -13,7 +13,7 @@ Inventário da linha de desenvolvimento baseada em `14597a0`, mais as correçõe
 | Rotação e recuperação de chaves | Pendências documentadas, sem ensaio de rotação encontrado | Testes de leitura binária e HMAC não comprovam re-cifra, recuperação ou continuidade. Ver [guia de chaves](../CHAVES.md) e [ADR-011](../adr/ADR-011-pendencias-hardening.md). |
 | Resposta a incidentes | Ameaças documentadas; runbook operacional não confirmado | Há [STRIDE](STRIDE-lote-3.md); não foi consultado conteúdo externo ao repositório. |
 | Portal do responsável | Não há portal nas rotas da aplicação | A existência de cadastro de responsáveis não equivale a login ou portal. |
-| Upload seguro e ClamAV | Upload de comprovante deliberadamente desabilitado; pipeline não encontrado | O cadastro prevê referência ao arquivamento offline, não um upload. Ver [ADR-010](../adr/ADR-010-correcoes-review-externa.md). |
+| Upload seguro e ClamAV | Upload de comprovante deliberadamente desabilitado; pipeline não encontrado | O cadastro prevê referência ao arquivamento offline, não um upload; a ajuda do campo orienta a não incluir dados pessoais e não é uma validação de conteúdo. Ver [ADR-010](../adr/ADR-010-correcoes-review-externa.md). |
 | Assinatura qualificada ICP-Brasil | Integração futura, não implementada | A [decisão de assinatura](../integracoes/assinatura-icp-brasil.md) separa o requisito futuro da impressão digital experimental. |
 
 O módulo efetivamente selecionado na inicialização ainda precisa ser verificado em qualquer implantação: os entrypoints ASGI/WSGI usam o perfil de desenvolvimento se a variável de seleção estiver ausente. A restrição de chaves pressupõe o perfil correto e não comprova configuração operacional.

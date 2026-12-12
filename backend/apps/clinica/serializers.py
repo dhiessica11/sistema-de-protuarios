@@ -211,6 +211,12 @@ class PacienteSerializer(CadastroProtegidoSerializer):
         return attrs
 
 
+ORIENTACAO_COMPROVANTE = (
+    "Informe só a referência do arquivamento offline. Não inclua dados pessoais "
+    "nem copie o conteúdo do comprovante."
+)
+
+
 class ResponsavelSerializer(CadastroProtegidoSerializer):
     campos_criacao_admin = frozenset(
         {
@@ -251,6 +257,7 @@ class ResponsavelSerializer(CadastroProtegidoSerializer):
             "versao_esperada",
         )
         read_only_fields = ("id", "criado_em", "atualizado_em")
+        extra_kwargs = {"comprovante_vinculo_pendente": {"help_text": ORIENTACAO_COMPROVANTE}}
 
     def get_fields(self):
         fields = super().get_fields()
@@ -292,9 +299,8 @@ class ResponsavelSerializer(CadastroProtegidoSerializer):
                 raise serializers.ValidationError(
                     {
                         "comprovante_vinculo_pendente": (
-                            "Troca de responsavel legal principal exige descricao "
-                            "do comprovante arquivado offline (upload sera implementado "
-                            "no Lote 5 com pipeline seguro)."
+                            "A troca de responsável legal principal exige a referência "
+                            f"do comprovante. {ORIENTACAO_COMPROVANTE}"
                         )
                     }
                 )
