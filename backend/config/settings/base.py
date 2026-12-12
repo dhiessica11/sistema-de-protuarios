@@ -14,7 +14,6 @@ env = environ.Env(
     DJANGO_ALLOWED_HOSTS=(list, ["localhost", "127.0.0.1"]),
 )
 
-SECRET_KEY = env("DJANGO_SECRET_KEY", default="unsafe-dev-key-replace-in-prod")
 DEBUG = env("DJANGO_DEBUG")
 ALLOWED_HOSTS = env("DJANGO_ALLOWED_HOSTS")
 

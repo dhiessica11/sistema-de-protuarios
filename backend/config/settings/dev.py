@@ -2,6 +2,7 @@
 
 from .base import *  # noqa: F403
 
+SECRET_KEY = env("DJANGO_SECRET_KEY", default="unsafe-dev-key-replace-in-prod")  # noqa: F405
 DEBUG = True
 CHAVES_DEV_HABILITADAS = True
 ALLOWED_HOSTS = ["*"]
