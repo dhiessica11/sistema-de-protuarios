@@ -1,6 +1,18 @@
 """Production settings — reforcar seguranca aqui."""
 
+from django.core.exceptions import ImproperlyConfigured
+
 from .base import *  # noqa: F403
+
+SECRET_KEY = env("DJANGO_SECRET_KEY")  # noqa: F405
+# Mesmas condições mínimas da verificação de implantação do Django.
+if (
+    not SECRET_KEY.strip()
+    or len(SECRET_KEY) < 50
+    or len(set(SECRET_KEY)) < 5
+    or SECRET_KEY.startswith("django-insecure-")
+):
+    raise ImproperlyConfigured("Configure DJANGO_SECRET_KEY com um valor forte e exclusivo.")
 
 DEBUG = False
 

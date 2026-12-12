@@ -5,12 +5,12 @@ import os
 # Defaults ANTES de importar base (base le DATABASE_URL)
 os.environ.setdefault("DATABASE_URL", "sqlite:///:memory:")
 os.environ.setdefault("REDIS_URL", "redis://localhost:6379/1")
-os.environ.setdefault("DJANGO_SECRET_KEY", "test-secret-key-nao-usar-em-prod")
 os.environ.setdefault("DJANGO_DEBUG", "False")
 os.environ.setdefault("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1,testserver")
 
 from .base import *  # noqa: F403, E402
 
+SECRET_KEY = env("DJANGO_SECRET_KEY", default="test-secret-key-nao-usar-em-prod")  # noqa: F405
 DEBUG = False
 CHAVES_DEV_HABILITADAS = True
 PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
