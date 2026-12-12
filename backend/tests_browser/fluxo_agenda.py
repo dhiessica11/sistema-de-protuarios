@@ -132,7 +132,8 @@ def test_remarcar_sem_perder_horario_em_conflito(live_server, settings):
             executable_path=os.environ.get("PRONTUARIO_CHROMIUM_EXECUTAVEL")
         )
         try:
-            page = browser.new_page(viewport={"width": 390, "height": 844})
+            contexto = browser.new_context(viewport={"width": 390, "height": 844})
+            page = contexto.new_page()
             page.set_default_timeout(6000)
             entrar(page, live_server.url, admin)
             page.get_by_label("Data da agenda").fill(dia.isoformat())
@@ -147,6 +148,13 @@ def test_remarcar_sem_perder_horario_em_conflito(live_server, settings):
                 page.get_by_role("button", name="Marcar atendimento").click()
                 expect(page.get_by_role("status")).to_have_text("Atendimento marcado.")
 
+            aba_antiga = contexto.new_page()
+            aba_antiga.set_default_timeout(6000)
+            aba_antiga.goto(page.url)
+            cancelar_antigo = aba_antiga.get_by_role(
+                "button", name=f"Cancelar horário das 09:00 de {prontuario}"
+            )
+            expect(cancelar_antigo).to_be_visible()
             page.get_by_role("link", name=f"Remarcar horário das 09:00 de {prontuario}").click()
             page.get_by_label("Início:", exact=True).fill("10:00")
             page.get_by_label("Fim:", exact=True).fill("10:30")
@@ -161,6 +169,12 @@ def test_remarcar_sem_perder_horario_em_conflito(live_server, settings):
             page.get_by_role("link", name=f"Remarcar horário das 10:30 de {prontuario}").click()
             expect(page.get_by_role("article")).to_contain_text("09:00–09:30")
             expect(page.get_by_role("article")).to_contain_text("10:30–11:00")
+            cancelar_antigo.click()
+            expect(aba_antiga.get_by_role("status")).to_contain_text("Confira o horário atual")
+            expect(aba_antiga.get_by_role("article").filter(has_text=prontuario)).to_contain_text(
+                "10:30–11:00 · Marcado"
+            )
+
         finally:
             browser.close()
 

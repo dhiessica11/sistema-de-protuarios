@@ -99,7 +99,12 @@ def test_resultado_nao_e_disponivel_antes_do_fim_ou_se_cancelado(client, horario
 def test_resultado_confirmado_nao_e_apagado_por_cancelamento(client, horario):
     client.force_login(horario.criado_por)
     assert _post(client, horario, ResultadoAgendamento.PRESENCA).status_code == 302
-    r = client.post(reverse("web-agenda-cancelar", args=[horario.pk]), follow=True)
+    horario.refresh_from_db()
+    r = client.post(
+        reverse("web-agenda-cancelar", args=[horario.pk]),
+        {"versao": horario.atualizado_em.isoformat()},
+        follow=True,
+    )
     assert "não pode ser cancelado" in r.content.decode()
     horario.refresh_from_db()
     assert horario.cancelado_em is None

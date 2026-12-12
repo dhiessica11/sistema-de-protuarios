@@ -9,7 +9,7 @@ from django.contrib.auth.views import redirect_to_login
 from django.db import transaction
 from django.db.models import Exists, OuterRef, Q
 from django.forms.utils import from_current_timezone
-from django.http import Http404
+from django.http import Http404, HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -234,6 +234,7 @@ def _por_dia(usuario, dia, profissional_id=None):
         "fim",
         "cancelado_em",
         "resultado",
+        "atualizado_em",
         "paciente__numero_prontuario",
         "paciente__nome_social",
         "paciente__nome_civil",
@@ -330,6 +331,10 @@ def consultar(request):
     )
 
 
+class FormCancelamento(forms.Form):
+    versao = forms.DateTimeField()
+
+
 @never_cache
 @require_POST
 def cancelar(request, pk):
@@ -337,19 +342,30 @@ def cancelar(request, pk):
         return bloqueio
 
     agendamento = get_object_or_404(Agendamento.objects.only("inicio", "profissional_id"), pk=pk)
-    # Só a primeira solicitação muda a autoria e a data do cancelamento.
+    form = FormCancelamento(request.POST)
+    if not form.is_valid():
+        return HttpResponseBadRequest("Volte à agenda, atualize a página e tente novamente.")
+
+    # A tela pode ter ficado aberta enquanto outra conta mudou o horário ou o resultado.
     agora = timezone.now()
     alterados = Agendamento.objects.filter(
-        pk=pk, cancelado_em__isnull=True, resultado=ResultadoAgendamento.PENDENTE
+        pk=pk,
+        cancelado_em__isnull=True,
+        resultado=ResultadoAgendamento.PENDENTE,
+        atualizado_em=form.cleaned_data["versao"],
     ).update(cancelado_em=agora, cancelado_por=request.user, atualizado_em=agora)
     if alterados:
         messages.success(request, "Atendimento cancelado.")
     else:
-        agendamento.refresh_from_db(fields=["inicio", "cancelado_em"])
+        agendamento.refresh_from_db(fields=["inicio", "cancelado_em", "resultado"])
         if agendamento.cancelado_em is not None:
             messages.success(request, "O atendimento já estava cancelado.")
-        else:
+        elif agendamento.resultado != ResultadoAgendamento.PENDENTE:
             messages.error(request, "Atendimento com resultado registrado não pode ser cancelado.")
+        else:
+            messages.error(
+                request, "O atendimento mudou. Confira o horário atual antes de cancelar."
+            )
     profissional_id = agendamento.profissional_id
     filtrar = request.GET.get("filtro_profissional") == str(profissional_id)
     return redirect(
