@@ -61,7 +61,7 @@ pip-compile --generate-hashes --no-emit-index-url --no-emit-trusted-host \
   --output-file requirements-browser.lock requirements-browser.in
 ```
 
-Depois rode a [verificação de navegador](clinica/avaliacoes-fono-fluxo-teste.md#teste-de-navegador).
+Depois rode os testes de navegador de [fono](clinica/avaliacoes-fono-fluxo-teste.md#teste-de-navegador) e [agenda](clinica/agenda-teste.md#testes-automatizados).
 
 ## Compatibilidade Django 5.2
 

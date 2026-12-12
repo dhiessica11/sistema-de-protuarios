@@ -1,0 +1,49 @@
+{% extends "clinica/base.html" %}
+{% block title %}Agenda de atendimentos | Espaço Desenvolver{% endblock %}
+{% block conteudo %}
+<div class="cabecalho">
+  <div><span class="rotulo">ATENDIMENTOS · TESTES</span><h1>Agenda de atendimentos</h1><p>Horários em {{ fuso }}.</p></div>
+</div>
+<p class="agenda-atalho"><a class="secundario" href="{% url 'web-inicio' %}">Voltar ao prontuário</a></p>
+<div class="aviso">Use apenas dados fictícios. A agenda não envia notificações.</div>
+{% for message in messages %}<p class="aviso" role="status">{{ message }}</p>{% endfor %}
+<section class="painel avaliacao">
+  <h2>{% if dia %}Atendimentos de {{ dia|date:"d/m/Y" }}{% else %}Atendimentos por dia{% endif %}</h2>
+  <form method="get" action="{% url 'web-agenda' %}">
+    {{ seletor }}
+    <div><button class="secundario" type="submit">Consultar dia</button></div>
+  </form>
+  {% if dia %}
+  <div aria-label="Horários do dia">
+    {% for agendamento in agendamentos %}
+    <article class="registro">
+      <p><strong>{{ agendamento.inicio|time:"H:i" }}–{{ agendamento.fim|time:"H:i" }}</strong> · {% if agendamento.cancelado_em %}Cancelado{% else %}Marcado{% endif %}</p>
+      <p>{{ agendamento.paciente.nome_social|default:agendamento.paciente.nome_civil }} · {{ agendamento.paciente.numero_prontuario }}</p>
+      {% if user.eh_admin %}
+      <p>Profissional: {{ agendamento.profissional.get_full_name|default:agendamento.profissional.username }}</p>
+      {% if not agendamento.cancelado_em %}
+      <form method="post" action="{% url 'web-agenda-cancelar' agendamento.pk %}">
+        {% csrf_token %}
+        <div><button class="secundario" type="submit" aria-label="Cancelar horário das {{ agendamento.inicio|time:'H:i' }} de {{ agendamento.paciente.numero_prontuario }}">Cancelar horário</button></div>
+      </form>
+      {% endif %}
+      {% endif %}
+    </article>
+    {% empty %}
+    <p class="ajuda">Nenhum atendimento marcado para este dia.</p>
+    {% endfor %}
+  </div>
+  {% endif %}
+</section>
+{% if form %}
+<section class="painel avaliacao">
+  <h2>Marcar atendimento de teste</h2>
+  <p class="ajuda">Escolha um profissional vinculado ao paciente. Use a data selecionada acima.</p>
+  <form method="post" action="{% url 'web-agenda' %}?dia={{ dia|date:'Y-m-d' }}">
+    {% csrf_token %}
+    {{ form }}
+    <div><button class="principal" type="submit">Marcar atendimento</button></div>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

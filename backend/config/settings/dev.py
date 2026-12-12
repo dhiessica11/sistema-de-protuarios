@@ -24,3 +24,6 @@ LOGIN_REDIRECT_URL = "web-inicio"
 
 # Acesso administrativo clínico para dados exclusivamente fictícios neste ambiente.
 ADMIN_CLINICO_DADOS_FICTICIOS = True
+
+# Agenda local com dados fictícios; indisponível fora do modo de desenvolvimento.
+AGENDA_TESTE_HABILITADA = True

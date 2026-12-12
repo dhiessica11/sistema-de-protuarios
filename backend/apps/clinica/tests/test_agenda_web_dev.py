@@ -1,0 +1,192 @@
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, time, timedelta
+from threading import Barrier
+
+import pytest
+from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
+from django.db import connection, connections
+from django.test import Client
+from django.urls import reverse
+from django.utils import timezone
+
+from apps.clinica.agenda import marcar
+from apps.clinica.factories import AdminFactory, PacienteEquipeFactory
+from apps.clinica.models import Agendamento, StatusPaciente
+
+
+@pytest.fixture
+def cenario(settings):
+    settings.DEBUG = True
+    settings.WEB_CONSULTA_HABILITADA = True
+    settings.AGENDA_TESTE_HABILITADA = True
+    equipe = PacienteEquipeFactory()
+    dia = timezone.localdate() + timedelta(days=1)
+    return AdminFactory(), equipe, dia
+
+
+def url_agenda(dia):
+    return reverse("web-agenda", query={"dia": dia.isoformat()})
+
+
+def payload(vinculo, inicio="09:00", fim="09:30"):
+    return {
+        "paciente": vinculo.paciente_id,
+        "profissional": vinculo.profissional_id,
+        "inicio": inicio,
+        "fim": fim,
+    }
+
+
+@pytest.mark.django_db
+def test_marca_consulta_e_cancela_sem_apagar(client, cenario):
+    admin, equipe, dia = cenario
+    client.force_login(admin)
+    assert b"Abrir agenda de atendimentos" in client.get(reverse("web-inicio")).content
+
+    url = url_agenda(dia)
+    resposta = client.post(url, payload(equipe), follow=True)
+    assert resposta.redirect_chain == [(url, 302)]
+    assert "Atendimento marcado." in resposta.content.decode()
+    assert "no-store" in resposta["Cache-Control"]
+    item = Agendamento.objects.get()
+    assert item.criado_por == admin
+    assert timezone.localtime(item.inicio).time() == time(9)
+    assert item.paciente.numero_prontuario in resposta.content.decode()
+    assert not client.get(url_agenda(dia + timedelta(days=1))).context["agendamentos"].exists()
+    cancelar = reverse("web-agenda-cancelar", args=[item.pk])
+    assert client.get(cancelar).status_code == 405
+    assert client.post(cancelar, follow=True).redirect_chain == [(url, 302)]
+    item.refresh_from_db()
+    assert item.cancelado_por == admin
+    assert "Cancelado" in client.get(url).content.decode()
+
+    segundo_admin = AdminFactory()
+    client.force_login(segundo_admin)
+    cancelado_em = item.cancelado_em
+    client.post(cancelar)
+    item.refresh_from_db()
+    assert (item.cancelado_por, item.cancelado_em) == (admin, cancelado_em)
+
+    # O intervalo liberado pode ser reservado de novo, sem apagar o anterior.
+    assert client.post(url, payload(equipe)).status_code == 302
+    assert Agendamento.objects.count() == 2
+
+
+@pytest.mark.django_db
+def test_intervalos_conflitam_so_para_mesmo_paciente_ou_profissional(client, cenario):
+    admin, equipe, dia = cenario
+    client.force_login(admin)
+    mesmo_paciente = PacienteEquipeFactory(paciente=equipe.paciente)
+    mesmo_profissional = PacienteEquipeFactory(profissional=equipe.profissional)
+    outro = PacienteEquipeFactory()
+    url = url_agenda(dia)
+    assert client.post(url, payload(equipe)).status_code == 302
+    for vinculo in (mesmo_paciente, mesmo_profissional):
+        resposta = client.post(url, payload(vinculo, inicio="09:15", fim="09:45"))
+        assert resposta.status_code == 400
+        assert "horário reservado" in resposta.content.decode()
+    assert client.post(url, payload(outro, inicio="09:15", fim="09:45")).status_code == 302
+    assert client.post(url, payload(equipe, inicio="09:30", fim="10:00")).status_code == 302
+    assert Agendamento.objects.count() == 3
+
+
+@pytest.mark.django_db
+def test_nao_marca_para_vinculo_inativo_ou_horario_invalido(client, cenario):
+    admin, equipe, dia = cenario
+    client.force_login(admin)
+    url = url_agenda(dia)
+    assert client.post(url, payload(equipe, fim="08:59")).status_code == 400
+    assert client.post(url, payload(equipe, fim="09:00")).status_code == 400
+    assert client.post(url_agenda(dia - timedelta(days=2)), payload(equipe)).status_code == 400
+    assert client.post(reverse("web-agenda"), payload(equipe)).status_code == 400
+    assert client.get(reverse("web-agenda"), {"dia": "inválido"}).status_code == 400
+    equipe.ativo = False
+    equipe.save(update_fields=["ativo"])
+    resposta = client.post(url, payload(equipe))
+    assert resposta.status_code == 400
+    assert "profissional da equipe" in resposta.content.decode()
+    equipe.ativo = True
+    equipe.save(update_fields=["ativo"])
+    equipe.paciente.status = StatusPaciente.PAUSADO
+    equipe.paciente.save(update_fields=["status"])
+    assert client.post(url, payload(equipe)).status_code == 400
+    assert not Agendamento.objects.exists()
+
+
+@pytest.mark.django_db
+def test_profissional_consulta_apenas_proprios_horarios_com_vinculo_ativo(client, cenario):
+    admin, equipe, dia = cenario
+    outro = PacienteEquipeFactory()
+    PacienteEquipeFactory(profissional=equipe.profissional, paciente=outro.paciente)
+    url = url_agenda(dia)
+    client.force_login(admin)
+    assert client.post(url, payload(equipe)).status_code == 302
+    assert client.post(url, payload(outro)).status_code == 302
+    cancelar = reverse(
+        "web-agenda-cancelar", args=[Agendamento.objects.get(paciente=equipe.paciente).pk]
+    )
+
+    client.force_login(equipe.profissional)
+    pagina = client.get(url)
+    assert pagina.status_code == 200
+    assert equipe.paciente.numero_prontuario in pagina.content.decode()
+    assert outro.paciente.numero_prontuario not in pagina.content.decode()
+    assert "Marcar atendimento" not in pagina.content.decode()
+    assert client.post(url, payload(equipe)).status_code == 403
+    assert client.post(cancelar).status_code == 403
+
+    equipe.ativo = False
+    equipe.save(update_fields=["ativo"])
+    assert equipe.paciente.numero_prontuario not in client.get(url).content.decode()
+
+
+@pytest.mark.django_db
+def test_ti_anonimo_ambiente_nao_dev_e_csrf(client, settings, cenario):
+    admin, equipe, dia = cenario
+    url = url_agenda(dia)
+    assert client.get(url).url.startswith(reverse("web-entrar") + "?")
+    ti = get_user_model().objects.create_superuser("ti-teste")
+    client.force_login(ti)
+    assert client.get(url).status_code == 403
+    assert client.post(url, payload(equipe)).status_code == 403
+    restrito = Client(enforce_csrf_checks=True)
+    restrito.force_login(admin)
+    assert restrito.post(url, payload(equipe)).status_code == 403
+    settings.DEBUG = False
+    client.force_login(admin)
+    assert client.get(url).status_code == 404
+    assert client.post(url, payload(equipe)).status_code == 404
+    assert b"Abrir agenda de atendimentos" not in client.get(reverse("web-inicio")).content
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("compartilhado", ["paciente", "profissional"])
+def test_marcacoes_simultaneas_nao_duplicam_horario(cenario, compartilhado):
+    if connection.vendor != "postgresql":
+        pytest.skip("Bloqueio de linha verificado em PostgreSQL")
+    admin, equipe, dia = cenario
+    outra = PacienteEquipeFactory(**{compartilhado: getattr(equipe, compartilhado)})
+    inicio = timezone.make_aware(datetime.combine(dia, time(9)))
+    barreira = Barrier(2)
+
+    def tentar(vinculo):
+        try:
+            barreira.wait(timeout=10)
+            marcar(
+                paciente=vinculo.paciente,
+                profissional=vinculo.profissional,
+                inicio=inicio,
+                fim=inicio + timedelta(minutes=30),
+                criado_por=admin,
+            )
+            return "gravou"
+        except ValidationError as erro:
+            assert "horário reservado" in erro.messages[0]
+            return "conflito"
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(tentar, [equipe, outra])) == ["conflito", "gravou"]
+    assert Agendamento.objects.count() == 1
