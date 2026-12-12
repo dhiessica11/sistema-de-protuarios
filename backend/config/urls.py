@@ -2,7 +2,7 @@ from django.contrib import admin
 from django.http import JsonResponse
 from django.urls import include, path
 
-from apps.clinica import agenda, web
+from apps.clinica import agenda, agenda_resultado, web
 
 
 def health(_request):
@@ -16,6 +16,7 @@ urlpatterns = [
     path("agenda/", agenda.consultar, name="web-agenda"),
     path("agenda/<uuid:pk>/cancelar/", agenda.cancelar, name="web-agenda-cancelar"),
     path("agenda/<uuid:pk>/remarcar/", agenda.remarcar, name="web-agenda-remarcar"),
+    path("agenda/<uuid:pk>/resultado/", agenda_resultado.registrar, name="web-agenda-resultado"),
     path("admin/", admin.site.urls),
     path("health/", health, name="health"),
     path("api/v1/", include("apps.clinica.urls")),

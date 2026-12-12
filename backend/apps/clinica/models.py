@@ -624,6 +624,12 @@ class SessaoFono(UUIDModel):
     criado_em = models.DateTimeField(auto_now_add=True)
 
 
+class ResultadoAgendamento(models.TextChoices):
+    PENDENTE = "pendente", "Sem resultado"
+    PRESENCA = "presenca", "Presença"
+    FALTA = "falta", "Falta"
+
+
 class Agendamento(UUIDModel, TimestampedModel):
     """Horário operacional de teste. Não é um registro clínico."""
 
@@ -632,6 +638,9 @@ class Agendamento(UUIDModel, TimestampedModel):
     inicio = models.DateTimeField(db_index=True)
     fim = models.DateTimeField()
     criado_por = models.ForeignKey(Usuario, on_delete=models.PROTECT, related_name="+")
+    resultado = models.CharField(
+        max_length=10, choices=ResultadoAgendamento.choices, default=ResultadoAgendamento.PENDENTE
+    )
     cancelado_em = models.DateTimeField(null=True, blank=True)
     cancelado_por = models.ForeignKey(
         Usuario, on_delete=models.PROTECT, related_name="+", null=True, blank=True
@@ -640,6 +649,15 @@ class Agendamento(UUIDModel, TimestampedModel):
     class Meta:
         ordering = ["inicio", "pk"]
         constraints = [
+            models.CheckConstraint(
+                condition=models.Q(resultado__in=ResultadoAgendamento.values),
+                name="agenda_resultado_valido",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(cancelado_em__isnull=True)
+                | models.Q(resultado=ResultadoAgendamento.PENDENTE),
+                name="agenda_cancelado_sem_resultado",
+            ),
             models.CheckConstraint(
                 condition=models.Q(fim__gt=models.F("inicio")), name="agenda_fim_apos_inicio"
             ),
@@ -671,5 +689,29 @@ class RemarcacaoAgendamento(UUIDModel):
                 condition=models.Q(fim_anterior__gt=models.F("inicio_anterior"))
                 & models.Q(novo_fim__gt=models.F("novo_inicio")),
                 name="remarcacao_intervalos_validos",
+            )
+        ]
+
+
+class RegistroComparecimento(UUIDModel):
+    """Histórico administrativo do resultado, separado do prontuário clínico."""
+
+    agendamento = models.ForeignKey(
+        Agendamento, on_delete=models.PROTECT, related_name="resultados_registrados"
+    )
+    anterior = models.CharField(max_length=10, choices=ResultadoAgendamento.choices)
+    novo = models.CharField(max_length=10, choices=ResultadoAgendamento.choices)
+    autor = models.ForeignKey(Usuario, on_delete=models.PROTECT, related_name="+")
+    registrado_em = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-registrado_em", "-pk"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(
+                    anterior__in=ResultadoAgendamento.values, novo__in=ResultadoAgendamento.values
+                )
+                & ~models.Q(anterior=models.F("novo")),
+                name="comparecimento_transicao_valida",
             )
         ]

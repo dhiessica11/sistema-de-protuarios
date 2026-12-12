@@ -1,0 +1,32 @@
+{% extends "clinica/base.html" %}
+{% block title %}Presença ou falta | Espaço Desenvolver{% endblock %}
+{% block conteudo %}
+<div class="cabecalho">
+  <div><span class="rotulo">ATENDIMENTOS · TESTES</span><h1>Presença ou falta</h1></div>
+</div>
+<p class="agenda-atalho"><a class="secundario" href="{{ voltar }}">Voltar à agenda</a></p>
+<section class="painel avaliacao">
+  <h2>Resultado atual: {% if item.cancelado_em %}Cancelado{% else %}{{ item.get_resultado_display }}{% endif %}</h2>
+  <p>{{ item.inicio|date:"d/m/Y" }} · {{ item.inicio|time:"H:i" }}–{{ item.fim|time:"H:i" }} · Prontuário {{ item.paciente.numero_prontuario }}</p>
+  {% if aviso %}<p class="aviso" role="alert">{{ aviso }}</p>{% endif %}
+  {% if form %}
+  <p class="ajuda">Use somente dados fictícios. O registro não envia avisos nem altera o prontuário.</p>
+  <form method="post">
+    {% csrf_token %}
+    {{ form }}
+    <div><button class="principal" type="submit">Salvar resultado</button></div>
+  </form>
+  {% endif %}
+</section>
+<section class="painel avaliacao">
+  <h2>Histórico do resultado</h2>
+  {% for mudanca in historico %}
+  <article class="registro">
+    <p>{{ mudanca.get_anterior_display }} → {{ mudanca.get_novo_display }}</p>
+    <p class="meta">Por {{ mudanca.autor.get_full_name|default:mudanca.autor.username }}, em {{ mudanca.registrado_em|date:"d/m/Y" }} às {{ mudanca.registrado_em|time:"H:i" }}.</p>
+  </article>
+  {% empty %}
+  <p class="ajuda">Ainda não há resultados registrados.</p>
+  {% endfor %}
+</section>
+{% endblock %}

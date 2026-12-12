@@ -18,7 +18,13 @@ Depois de acertar o horário por telefone, a administração abre **Remarcar hor
 
 As migrações `0017_agendamento` e `0018_remarcacaoagendamento` adicionam as tabelas da agenda e do histórico de remarcações sem alterar cadastros ou registros clínicos existentes.
 
-Ficam para as próximas etapas: disponibilidade, duração padronizada, férias, feriados, faltas, recorrência e portal.
+## Presença e falta
+
+Após o fim de um atendimento não cancelado, a administração abre **Presença ou falta** e salva o resultado. Deixe **Sem resultado** se ainda não houve confirmação. Um atendimento passado não vira falta automaticamente. Uma correção conserva o resultado anterior, o novo, quem registrou e quando. A página da agenda mostra o resultado aos profissionais apenas nos próprios horários com vínculo ativo; o histórico é administrativo. Um atendimento com resultado confirmado não pode ser cancelado sem antes voltar a **Sem resultado**.
+
+A migração `0019` inicia os horários existentes como **Sem resultado** e não registra faltas retroativas. Esta etapa não envia avisos, não aplica regras de faltas consecutivas e não altera registros clínicos.
+
+Ficam para as próximas etapas: disponibilidade, duração padronizada, férias, feriados, acompanhamento de faltas consecutivas, recorrência e portal.
 
 ## Testes automatizados
 

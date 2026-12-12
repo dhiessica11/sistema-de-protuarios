@@ -21,6 +21,7 @@ from .models import (
     Paciente,
     PacienteEquipe,
     RemarcacaoAgendamento,
+    ResultadoAgendamento,
     StatusPaciente,
     TipoUsuario,
     Usuario,
@@ -232,6 +233,7 @@ def _por_dia(usuario, dia, profissional_id=None):
         "inicio",
         "fim",
         "cancelado_em",
+        "resultado",
         "paciente__numero_prontuario",
         "paciente__nome_social",
         "paciente__nome_civil",
@@ -337,12 +339,17 @@ def cancelar(request, pk):
     agendamento = get_object_or_404(Agendamento.objects.only("inicio", "profissional_id"), pk=pk)
     # Só a primeira solicitação muda a autoria e a data do cancelamento.
     agora = timezone.now()
-    alterados = Agendamento.objects.filter(pk=pk, cancelado_em__isnull=True).update(
-        cancelado_em=agora, cancelado_por=request.user, atualizado_em=agora
-    )
-    messages.success(
-        request, "Atendimento cancelado." if alterados else "O atendimento já estava cancelado."
-    )
+    alterados = Agendamento.objects.filter(
+        pk=pk, cancelado_em__isnull=True, resultado=ResultadoAgendamento.PENDENTE
+    ).update(cancelado_em=agora, cancelado_por=request.user, atualizado_em=agora)
+    if alterados:
+        messages.success(request, "Atendimento cancelado.")
+    else:
+        agendamento.refresh_from_db(fields=["inicio", "cancelado_em"])
+        if agendamento.cancelado_em is not None:
+            messages.success(request, "O atendimento já estava cancelado.")
+        else:
+            messages.error(request, "Atendimento com resultado registrado não pode ser cancelado.")
     profissional_id = agendamento.profissional_id
     filtrar = request.GET.get("filtro_profissional") == str(profissional_id)
     return redirect(
