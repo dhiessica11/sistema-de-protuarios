@@ -1,5 +1,6 @@
 """Primeiro recorte da agenda, apenas para testes com dados fictícios."""
 
+from collections import Counter
 from datetime import date, datetime, time, timedelta
 
 from django import forms
@@ -7,7 +8,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.views import redirect_to_login
 from django.db import transaction
-from django.db.models import Exists, OuterRef, Q
+from django.db.models import Exists, OuterRef, Q, TextChoices
 from django.forms.utils import from_current_timezone
 from django.http import Http404, HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
@@ -68,6 +69,38 @@ def _campo_dia(label):
     )
 
 
+class SituacaoAgenda(TextChoices):
+    MARCADO = "marcado", "Marcado"
+    SEM_RESULTADO = "sem-resultado", "Sem resultado"
+    PRESENCA = "presenca", "Presença"
+    FALTA = "falta", "Falta"
+    CANCELADO = "cancelado", "Cancelado"
+
+
+def _situacao_agenda(item, agora):
+    if item.cancelado_em is not None:
+        return SituacaoAgenda.CANCELADO
+    if item.resultado == ResultadoAgendamento.PRESENCA:
+        return SituacaoAgenda.PRESENCA
+    if item.resultado == ResultadoAgendamento.FALTA:
+        return SituacaoAgenda.FALTA
+    if item.fim <= agora:
+        return SituacaoAgenda.SEM_RESULTADO
+    return SituacaoAgenda.MARCADO
+
+
+def _resumo_e_horarios(agendamentos, agora, situacao):
+    # Contagem e lista derivam da mesma consulta já limitada por dia e acesso.
+    contagem = Counter()
+    horarios = []
+    for item in agendamentos:
+        categoria = _situacao_agenda(item, agora)
+        contagem[categoria] += 1
+        if not situacao or situacao == categoria:
+            horarios.append((item, categoria))
+    return [(categoria.label, contagem[categoria]) for categoria in SituacaoAgenda], horarios
+
+
 class FiltrosAgenda(forms.Form):
     dia = _campo_dia("Data da agenda")
 
@@ -80,6 +113,11 @@ class FiltrosAgenda(forms.Form):
                 required=False,
                 empty_label="Todos os profissionais",
             )
+        self.fields["situacao"] = forms.ChoiceField(
+            label="Filtrar por situação",
+            choices=[("", "Todas as situações"), *SituacaoAgenda.choices],
+            required=False,
+        )
 
 
 class FormHorario(forms.Form):
@@ -244,23 +282,24 @@ def _por_dia(usuario, dia, profissional_id=None):
     )
 
 
-def _url_do_dia(dia, profissional_id=None):
+def _url_do_dia(dia, profissional_id=None, *, situacao=None):
     query = {"dia": dia.isoformat()}
     if profissional_id is not None:
         query["filtro_profissional"] = profissional_id
+    if situacao:
+        query["situacao"] = situacao
     return reverse("web-agenda", query=query)
 
 
-def _navegacao(dia, hoje, profissional_id):
+def _navegacao(dia, hoje, profissional_id, situacao):
+    def url(data):
+        return _url_do_dia(data, profissional_id, situacao=situacao)
+
     return {
-        "atual": _url_do_dia(dia, profissional_id),
-        "hoje": _url_do_dia(hoje, profissional_id),
-        "anterior": _url_do_dia(dia - timedelta(days=1), profissional_id)
-        if dia > PRIMEIRO_DIA
-        else None,
-        "proximo": _url_do_dia(dia + timedelta(days=1), profissional_id)
-        if dia < ULTIMO_DIA
-        else None,
+        "atual": url(dia),
+        "hoje": url(hoje),
+        "anterior": url(dia - timedelta(days=1)) if dia > PRIMEIRO_DIA else None,
+        "proximo": url(dia + timedelta(days=1)) if dia < ULTIMO_DIA else None,
     }
 
 
@@ -294,7 +333,8 @@ def consultar(request):
     profissional_id = filtrado.pk if filtrado else None
 
     form = None
-    navegacao = _navegacao(dia, hoje, profissional_id) if dia is not None else None
+    situacao = filtros.cleaned_data.get("situacao")
+    navegacao = _navegacao(dia, hoje, profissional_id, situacao) if dia is not None else None
     status = 200 if dia is not None else 400
     if dia is not None and admin:
         form = FormAgendamento(
@@ -314,6 +354,12 @@ def consultar(request):
                     return redirect(_url_do_dia(dia, item.profissional_id if filtrado else None))
             status = 400
 
+    agora = timezone.now()
+    resumo, horarios = (
+        _resumo_e_horarios(_por_dia(request.user, dia, profissional_id), agora, situacao)
+        if dia is not None
+        else ([], [])
+    )
     return render(
         request,
         "clinica/agenda.html",
@@ -324,8 +370,10 @@ def consultar(request):
             "profissional_id": profissional_id,
             "form": form,
             "fuso": timezone.get_current_timezone_name(),
-            "agora": timezone.now(),
-            "agendamentos": _por_dia(request.user, dia, profissional_id) if dia is not None else (),
+            "agora": agora,
+            "resumo": resumo,
+            "horarios": horarios,
+            "situacao": situacao,
         },
         status=status,
     )

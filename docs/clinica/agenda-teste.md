@@ -22,7 +22,13 @@ As migrações `0017_agendamento` e `0018_remarcacaoagendamento` adicionam as ta
 
 Após o fim de um atendimento não cancelado, a administração abre **Presença ou falta** e salva o resultado. Deixe **Sem resultado** se ainda não houve confirmação. Um atendimento passado não vira falta automaticamente. Uma correção conserva o resultado anterior, o novo, quem registrou e quando. A página da agenda mostra o resultado aos profissionais apenas nos próprios horários com vínculo ativo; o histórico é administrativo. Um atendimento com resultado confirmado não pode ser cancelado sem antes voltar a **Sem resultado**.
 
-A migração `0019` inicia os horários existentes como **Sem resultado** e não registra faltas retroativas. Esta etapa não envia avisos, não aplica regras de faltas consecutivas e não altera registros clínicos.
+A migração `0019` inicia os horários existentes como **Sem resultado** e não registra faltas retroativas. O registro de presença ou falta não envia avisos, não classifica evasão e não altera registros clínicos.
+
+## Resumo e filtro do dia
+
+O **Resumo do dia** conta os atendimentos marcados (incluindo os em andamento), encerrados sem resultado, presenças, faltas e cancelamentos. As contagens usam os mesmos acessos da lista. Para a administração, refletem também o profissional selecionado; cada profissional vê apenas os próprios horários com vínculo ativo.
+
+Use **Filtrar por situação** para ver, por exemplo, apenas os horários encerrados **Sem resultado**. O resumo continua mostrando todas as situações para o dia e o profissional em consulta. Os atalhos entre dias mantêm os filtros. A consulta não grava ou corrige resultados.
 
 ## Faltas para revisão
 
@@ -30,9 +36,9 @@ Em **Faltas para revisão**, a administração pode consultar os prontuários at
 
 O critério de quatro faltas seguidas vem do [ADR-008](../adr/ADR-008-regras-negocio-batch.md). A lista é somente de consulta. Não declara evasão, não altera status, não classifica atraso como falta e não envia avisos a ninguém.
 
-Ficam para as próximas etapas: disponibilidade, duração padronizada, férias, feriados, avisos de faltas e regras de atraso, recorrência e portal.
+Ficam para as próximas etapas: disponibilidade, duração padronizada, férias, feriados, avisos de faltas e regras de atraso, recorrência e portal. O ADR-008 remete as regras detalhadas de disponibilidade, férias, duração e feriados a uma referência que não está neste repositório. Antes de implementar bloqueios automáticos, registre as regras aprovadas no projeto, inclusive como tratar horários já marcados.
 
 ## Testes automatizados
 
-- Suíte Django: `pytest apps/clinica/tests/test_agenda_web_dev.py`. Os testes simultâneos exigem PostgreSQL.
+- Suíte Django: `pytest apps/clinica/tests/test_agenda_web_dev.py apps/clinica/tests/test_agenda_resumo.py apps/clinica/tests/test_comparecimento_web_dev.py apps/clinica/tests/test_agenda_faltas.py`. Os testes simultâneos exigem PostgreSQL.
 - Navegador (instalação em [Dependências](../DEPENDENCIAS.md)): `pytest tests_browser/fluxo_agenda.py`.

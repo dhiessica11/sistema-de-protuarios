@@ -24,5 +24,10 @@
 
 .agenda-navegacao{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
 .agenda-navegacao a{text-decoration:none}
+.agenda-resumo{margin:18px 0;padding:14px;border:1px solid #e1eae3;border-radius:10px;background:#f5faf6}
+.agenda-resumo h3{font-size:1rem;margin:0 0 8px}
+.agenda-resumo dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;margin:0}
+.agenda-resumo dt{font-size:.85rem}
+.agenda-resumo dd{margin:0;font-size:1.15rem;font-weight:700}
 
 .remarcacao-link{display:inline-block;text-decoration:none}

@@ -16,6 +16,6 @@ Inventário da linha de desenvolvimento baseada em `14597a0`, mais as correçõe
 | Upload seguro e ClamAV | Upload de comprovante deliberadamente desabilitado; pipeline não encontrado | O cadastro prevê referência ao arquivamento offline, não um upload; a ajuda do campo orienta a não incluir dados pessoais e não é uma validação de conteúdo. Ver [ADR-010](../adr/ADR-010-correcoes-review-externa.md). |
 | Assinatura qualificada ICP-Brasil | Integração futura, não implementada | A [decisão de assinatura](../integracoes/assinatura-icp-brasil.md) separa o requisito futuro da impressão digital experimental. |
 
-O módulo efetivamente selecionado na inicialização ainda precisa ser verificado em qualquer implantação: os entrypoints ASGI/WSGI usam o perfil de desenvolvimento se a variável de seleção estiver ausente. A restrição de chaves pressupõe o perfil correto e não comprova configuração operacional.
+Os entrypoints ASGI/WSGI, os comandos Django e o worker Celery não selecionam mais o perfil de desenvolvimento implicitamente. O Compose de desenvolvimento recebe o perfil explícito do arquivo de configuração. A restrição de chaves pressupõe o perfil correto; conferir qual perfil está ativo ainda é necessário em qualquer implantação.
 
 Para avanços além deste escopo, validar fluxos clínicos e regras da agenda com a clínica, requisitos jurídicos e de privacidade com profissionais qualificados, e operação, incidentes, restauração e implantação em ambiente controlado. Não habilitar produção com base apenas neste inventário.

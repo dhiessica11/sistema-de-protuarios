@@ -123,7 +123,8 @@ def test_perfil_clinico_so_le_resultado_proprio_ti_sem_acesso_e_producao_bloquea
     client.force_login(horario.profissional)
     url_dia = reverse("web-agenda", query={"dia": timezone.localdate(horario.inicio).isoformat()})
     pagina = client.get(url_dia)
-    assert pagina.context["agendamentos"].get().resultado == ResultadoAgendamento.FALTA
+    ((horario, _),) = pagina.context["horarios"]
+    assert horario.resultado == ResultadoAgendamento.FALTA
     assert "Presença ou falta" not in pagina.content.decode()
     assert client.get(_url(horario)).status_code == 403
     assert _post(client, horario, ResultadoAgendamento.PRESENCA).status_code == 403
