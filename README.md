@@ -1,14 +1,14 @@
 # Prontuário Eletrônico — Espaço Desenvolver
 
 Sistema de prontuário clínico infantil (fonoaudiologia + TO + psicologia).
-Compliance CFFa 777/2025 + LGPD. Single-tenant self-hosted.
+Single-tenant, self-hosted. O projeto busca atender aos requisitos aplicáveis da LGPD e da Resolução CFFa 777/2025; a documentação e os testes não demonstram conformidade legal.
 
 **Versão-base:** 0.2.4 (dependências e leitura de chaves corrigidas sobre os Lotes 1 + 2)
 **Status:** Em desenvolvimento, nunca rodou em produção. Sobre a v0.2.4: Registro, retificação e adendo em revisão; assinatura ICP-Brasil ainda não implementada.
 
 ## Pré-validação
 
-Todos os checks do CI passam localmente:
+Verificações de referência antes de integrar mudanças:
 
 - Instalação com hashes de `backend/requirements-dev.lock` e projeto sem nova resolução
 - `python manage.py makemigrations --check --dry-run` → "No changes detected"
@@ -22,7 +22,7 @@ Todos os checks do CI passam localmente:
 - 4GB RAM livre
 - Portas livres: 8000 (Django). Postgres e Redis são internos ao Docker.
 
-Dependências: Django 5.2 LTS, DRF 3.18 e PyNaCl 1.6. Instalação e atualização
+Dependências do lock atual: Django 5.2.20 LTS, DRF 3.18.3 e PyNaCl 1.6.2. Instalação e atualização
 reproduzíveis em [docs/DEPENDENCIAS.md](docs/DEPENDENCIAS.md). Python 3.13 ainda
 não foi validado com este lock.
 
@@ -37,7 +37,7 @@ cp .env.example .env
 python3 -c "import secrets; print('DJANGO_SECRET_KEY=' + secrets.token_urlsafe(50))"
 # cole no .env substituindo a linha
 
-# 3. Gerar chaves de cifra DEV (5 chaves: A/B/C/E/F)
+# 3. Preparar arquivos de chave de DEV (A/B/C/E para cifra e F para HMAC)
 python3 scripts/generate_dev_keys.py
 
 # 4. Build + up
@@ -119,21 +119,21 @@ prontuario-ed/
 │   ├── Dockerfile
 │   └── pyproject.toml
 ├── scripts/
-│   └── generate_dev_keys.py   # 5 chaves A/B/C/E/F
+│   └── generate_dev_keys.py   # arquivos DEV A/B/C/E/F
 ├── infra/
-├── docs/adr/                  # 10 ADRs
+├── docs/adr/                  # decisões arquiteturais
 ├── secrets_dev/               # [gerado, ignorado pelo git]
 ├── docker-compose.yml
 ├── .env.example
 └── .gitignore
 ```
 
-## 10 Architecture Decision Records
+## Decisões arquiteturais
 
 | ADR | Decisão |
 |---|---|
 | 001 | Stack: Django 5 + PostgreSQL 16 + React |
-| 002 | Cifra app-level com PyNaCl (5 chaves A/B/C/D/E) |
+| 002 | Cifra app-level com PyNaCl; distinção entre cifra, backup e HMAC |
 | 003 | Log append-only via trigger PG + hash encadeado |
 | 004 | Autoria imutável + retificação cria novo registro |
 | 005 | Admin Django bloqueado para dados clínicos |
@@ -142,8 +142,9 @@ prontuario-ed/
 | 008 | 25 regras de negócio decididas em bloco (2026-11-02) |
 | 009 | Backup 100% nacional — MagaluCloud + Locaweb (2026-11-02) |
 | 010 | Correções pós-review externa — permissões, migrations, HMAC CPF, upload desabilitado (2026-11-02) |
+| 011 | Pendências de segurança e revisões posteriores |
 
-## 5 chaves de cifra
+## Material de chave por finalidade
 
 | Chave | Uso | Operação |
 |---|---|---|
@@ -154,7 +155,7 @@ prontuario-ed/
 | E | TOTP secrets | SecretBox |
 | F | HMAC de CPF para busca determinística | HMAC-SHA256 (NÃO cifra) |
 
-A chave F é **HMAC**, não cifra. Guardas no código impedem uso errado.
+O Django carrega cinco arquivos: A/B/C/E para SecretBox e F exclusivamente para HMAC. D é o par para backup, fora desse carregador e do gerador de desenvolvimento. O [guia de chaves](docs/CHAVES.md) explica a diferença e o comportamento quando um segredo está ausente.
 
 ## Problemas comuns
 
@@ -179,31 +180,15 @@ Rebuild: `docker compose up --build --force-recreate web`.
 - [x] **Lote 1** — Infra Docker + Django base
 - [x] **Lote 2 (v0.2.2)** — Models core + cifra multi-chave + API v1 + 39 testes na entrega original
 - [ ] **Lote 3** — Registro clínico + autoria imutável + retificação + assinatura qualificada ICP-Brasil (integração futura)
-- [ ] **Lote 4** — [Agenda de teste: consulta, marcação e cancelamento](docs/clinica/agenda-teste.md); faltas, disponibilidade e feriados pendentes
+- [ ] **Lote 4** — [Agenda de teste](docs/clinica/agenda-teste.md): consulta, marcação, remarcação, cancelamento e presença/falta manual; disponibilidade, feriados e acompanhamento de faltas consecutivas pendentes
 - [ ] **Lote 5** — Documentos + upload seguro + ClamAV
 - [ ] **Lote 6** — Portal responsável
 - [ ] **Lote 7** — Log auditoria com hash encadeado + Loki
 - [ ] **Lote 8** — Frontend React
 
-## O que ainda não está implementado (apesar de estar na documentação)
+## Estado dos controles de segurança
 
-Honestidade: a documentação do vault descreve controles planejados, muitos ainda não implementados em código. Lista:
-
-- YubiKey / WebAuthn
-- MFA real (TOTP ainda, planejado)
-- Log append-only (trigger PG — Lote 7)
-- Loki para espelhamento de log
-- Wazuh HIDS
-- Rate limiting
-- Backup real (precisa VPS)
-- Rotação de chaves (procedimento documentado, não ensaiado)
-- Resposta a incidente (procedimento no cofre — não escrito ainda)
-- Portal do responsável (Lote 6)
-- ClamAV + pipeline seguro de upload (Lote 5)
-- Assinatura qualificada ICP-Brasil (integração futura — Lote 3)
-
-Estado atual de cada item: usar vocabulário objetivo —
-`identificado → decidido → modelado → implementado → testado → validado externamente → em produção`.
+Veja a [checagem no repositório](docs/seguranca/ESTADO-DOS-CONTROLES.md). Ela separa o que é só previsto, o que já existe e o que ainda exige validação especializada ou operacional.
 
 ## Documentação técnica completa
 

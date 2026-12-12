@@ -3,6 +3,7 @@
 from .base import *  # noqa: F403
 
 DEBUG = True
+CHAVES_DEV_HABILITADAS = True
 ALLOWED_HOSTS = ["*"]
 
 # Placeholder: INSTALLED_APPS += ["django_extensions"] se precisar

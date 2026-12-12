@@ -3,6 +3,8 @@
 **Data:** 2026-11-02
 **Status:** Aceita
 
+> **Nota de implementação:** A referência histórica a A/B/C/D/E inclui D, que não é carregada pelo wrapper. O conjunto atual de arquivos da aplicação é A/B/C/E/F; F é HMAC, não cifra, conforme ADR-010. Veja [Formato dos arquivos de chave](../CHAVES.md).
+
 ## Contexto
 
 Projeto exige 5 chaves separadas (A/B/C/D/E) por tipo de dado. Bibliotecas Django de cifra prontas (`django-cryptography-5`, `django-encrypted-fields`) assumem UMA chave global.
