@@ -55,3 +55,27 @@ def test_dev_key_preserves_binary_whitespace(key_paths):
     (dev_dir / "key_a.bin").write_bytes(key)
 
     assert encryption._KeyRegistry.get("A") == key
+
+
+def test_perfil_restrito_exige_docker_secret(key_paths, settings):
+    settings.CHAVES_DEV_HABILITADAS = False
+    _, dev_dir = key_paths
+    # A existência de um arquivo local não satisfaz o perfil restrito.
+    (dev_dir / "key_a.bin").touch()
+    with pytest.raises(encryption.EncryptionError, match="nao encontrada nos Docker secrets"):
+        encryption._KeyRegistry.get("A")
+
+
+def test_perfil_restrito_aceita_entrega_por_docker_secret(key_paths, settings):
+    settings.CHAVES_DEV_HABILITADAS = False
+    docker_dir, _ = key_paths
+    dados_sinteticos = b"x" * 32
+    (docker_dir / "prontuario_key_a").write_bytes(dados_sinteticos)
+    assert encryption._KeyRegistry.get("A") == dados_sinteticos
+
+
+def test_chave_f_nao_pode_ser_usada_como_chave_de_cifra(key_paths):
+    with pytest.raises(encryption.EncryptionError, match="HMAC, nao cifra"):
+        encryption.encrypt("amostra fictícia", "F")
+    with pytest.raises(encryption.EncryptionError, match="HMAC, nao cifra"):
+        encryption.decrypt("amostra fictícia", "F")

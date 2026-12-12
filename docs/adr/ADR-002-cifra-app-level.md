@@ -3,6 +3,8 @@
 **Data:** 2026-10-24
 **Status:** Aceita
 
+> **Nota de implementação:** Na decisão original, A/B/C/D/E eram os cinco propósitos previstos. A implementação atual carrega A/B/C/E para SecretBox e F para HMAC de CPF, conforme ADR-010; D segue como par de backup fora do carregador Django. Veja [Formato dos arquivos de chave](../CHAVES.md).
+
 ## Contexto
 
 Dados sensíveis (CPF, nome civil, registros clínicos, anexos) precisam estar cifrados em repouso. Alternativas: cifra do próprio Postgres (TDE), cifra de disco (LUKS), cifra app-level.

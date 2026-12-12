@@ -10,6 +10,7 @@ from rest_framework.test import APIClient
 
 from apps.clinica.factories import (
     AdminFactory,
+    ClinicaFactory,
     ConsentimentoFactory,
     FonoFactory,
     PacienteEquipeFactory,
@@ -91,6 +92,24 @@ class TestProfissionalEscopo:
         resp = client.post("/api/v1/pacientes/", {}, format="json")
         # Deve ser 403 (permissao), nao 400 (validacao)
         assert resp.status_code == 403
+
+    def test_fono_nao_pode_criar_paciente_mesmo_com_payload_valido(
+        self, client, fono_com_paciente, admin_user
+    ):
+        fono, paciente = fono_com_paciente
+        clinica = ClinicaFactory()
+        payload = {
+            "clinica": str(clinica.pk),
+            "nome_civil": "Paciente fictício para validação",
+            "data_nascimento": paciente.data_nascimento.isoformat(),
+            "sexo": "F",
+        }
+        url = "/api/v1/pacientes/"
+        client.force_authenticate(user=fono)
+        assert client.post(url, payload, format="json").status_code == 403
+        # O mesmo conteúdo é válido; a rejeição acima é de autorização.
+        client.force_authenticate(user=admin_user)
+        assert client.post(url, payload, format="json").status_code == 201
 
 
 # -----------------------------------------------------------------------------

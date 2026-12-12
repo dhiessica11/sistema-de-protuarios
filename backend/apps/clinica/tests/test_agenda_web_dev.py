@@ -56,7 +56,8 @@ def test_marca_consulta_e_cancela_sem_apagar(client, cenario):
     assert not client.get(url_agenda(dia + timedelta(days=1))).context["agendamentos"].exists()
     cancelar = reverse("web-agenda-cancelar", args=[item.pk])
     assert client.get(cancelar).status_code == 405
-    assert client.post(cancelar, follow=True).redirect_chain == [(url, 302)]
+    dados_cancelamento = {"versao": item.atualizado_em.isoformat()}
+    assert client.post(cancelar, dados_cancelamento, follow=True).redirect_chain == [(url, 302)]
     item.refresh_from_db()
     assert item.cancelado_por == admin
     assert "Cancelado" in client.get(url).content.decode()
@@ -64,7 +65,7 @@ def test_marca_consulta_e_cancela_sem_apagar(client, cenario):
     segundo_admin = AdminFactory()
     client.force_login(segundo_admin)
     cancelado_em = item.cancelado_em
-    client.post(cancelar)
+    client.post(cancelar, dados_cancelamento)
     item.refresh_from_db()
     assert (item.cancelado_por, item.cancelado_em) == (admin, cancelado_em)
 
@@ -225,7 +226,7 @@ def test_filtro_admin_preserva_profissional_na_navegacao_e_no_cancelamento(clien
         args=[item.pk],
         query={"filtro_profissional": equipe.profissional_id},
     )
-    assert client.post(cancelar).url == url
+    assert client.post(cancelar, {"versao": item.atualizado_em.isoformat()}).url == url
     item.refresh_from_db()
     assert item.cancelado_por == admin
 
@@ -341,7 +342,7 @@ def test_cancelado_e_vinculo_inativo_nao_podem_ser_remarcados(client, cenario):
     equipe.ativo = False
     equipe.save(update_fields=["ativo"])
     assert client.post(url, dados).status_code == 400
-    client.post(reverse("web-agenda-cancelar", args=[item.pk]))
+    client.post(reverse("web-agenda-cancelar", args=[item.pk]), {"versao": dados["versao"]})
     assert client.post(url, dados).status_code == 409
     assert client.get(url).context["form"] is None
     assert not RemarcacaoAgendamento.objects.exists()
@@ -401,3 +402,33 @@ def test_marcacao_e_remarcacao_simultaneas_disputam_o_mesmo_horario(cenario):
     item.refresh_from_db()
     assert item.inicio == (novo_inicio if mudanca == "remarcou" else inicio)
     assert RemarcacaoAgendamento.objects.count() == int(mudanca == "remarcou")
+
+
+@pytest.mark.django_db
+def test_cancelamento_em_pagina_antiga_nao_cancela_horario_remarcado(client, cenario):
+    admin, equipe, dia = cenario
+    client.force_login(admin)
+    assert client.post(url_agenda(dia), payload(equipe)).status_code == 302
+    item = Agendamento.objects.get(paciente=equipe.paciente)
+    primeiro_horario = item.atualizado_em.isoformat()
+    cancelar = reverse("web-agenda-cancelar", args=[item.pk])
+
+    assert client.post(cancelar, {}).status_code == 400
+    assert client.post(cancelar, {"versao": "inválida"}).status_code == 400
+    assert (
+        client.post(
+            reverse("web-agenda-remarcar", args=[item.pk]),
+            {"dia": dia.isoformat(), "inicio": "10:00", "fim": "10:30", "versao": primeiro_horario},
+        ).status_code
+        == 302
+    )
+
+    resposta = client.post(cancelar, {"versao": primeiro_horario}, follow=True)
+    assert "Confira o horário atual antes de cancelar." in resposta.content.decode()
+    item.refresh_from_db()
+    assert item.cancelado_em is None
+    assert timezone.localtime(item.inicio).time() == time(10)
+
+    assert client.post(cancelar, {"versao": item.atualizado_em.isoformat()}).status_code == 302
+    item.refresh_from_db()
+    assert item.cancelado_por == admin

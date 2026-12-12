@@ -36,6 +36,7 @@
       {% if not agendamento.cancelado_em and agendamento.resultado == "pendente" %}
       <form method="post" action="{% url 'web-agenda-cancelar' agendamento.pk %}{% if profissional_id %}?filtro_profissional={{ profissional_id }}{% endif %}">
         {% csrf_token %}
+        <input type="hidden" name="versao" value="{{ agendamento.atualizado_em|date:'c' }}">
         <div><button class="secundario" type="submit" aria-label="Cancelar horário das {{ agendamento.inicio|time:'H:i' }} de {{ agendamento.paciente.numero_prontuario }}">Cancelar horário</button></div>
       </form>
       {% endif %}

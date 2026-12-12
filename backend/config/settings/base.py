@@ -6,6 +6,9 @@ import environ
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
+# Somente os perfis locais de desenvolvimento e teste podem habilitar arquivos dev.
+CHAVES_DEV_HABILITADAS = False
+
 env = environ.Env(
     DJANGO_DEBUG=(bool, False),
     DJANGO_ALLOWED_HOSTS=(list, ["localhost", "127.0.0.1"]),

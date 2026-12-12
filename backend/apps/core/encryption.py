@@ -9,7 +9,7 @@ Cifra app-level com PyNaCl SecretBox (XSalsa20-Poly1305 autenticado).
   E - TOTP secrets
   F - HMAC de CPF para busca determinista (NAO cifra - usada em HMAC)
 
-Chaves vem de Docker secrets em prod. Em dev, de arquivos em ./secrets_dev/.
+Chaves vêm de Docker secrets. O fallback em ./secrets_dev/ requer permissão explícita.
 
 Formato cifrado armazenado: base64(nonce || ciphertext).
 Nonce aleatorio por operacao (24 bytes).
@@ -54,7 +54,8 @@ class _KeyRegistry:
             # Chaves binarias: whitespace tambem pode ser parte dos 32 bytes.
             key = docker_path.read_bytes()
         else:
-            # Dev: arquivos em secrets_dev/
+            if not getattr(settings, "CHAVES_DEV_HABILITADAS", False):
+                raise EncryptionError(f"Chave {name} nao encontrada nos Docker secrets")
             dev_dir = Path(settings.BASE_DIR).parent / "secrets_dev"
             dev_path = dev_dir / f"key_{name.lower()}.bin"
             if not dev_path.exists():
