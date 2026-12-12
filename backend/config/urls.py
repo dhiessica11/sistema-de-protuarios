@@ -15,6 +15,7 @@ urlpatterns = [
     path("sair/", web.sair, name="web-sair"),
     path("agenda/", agenda.consultar, name="web-agenda"),
     path("agenda/<uuid:pk>/cancelar/", agenda.cancelar, name="web-agenda-cancelar"),
+    path("agenda/<uuid:pk>/remarcar/", agenda.remarcar, name="web-agenda-remarcar"),
     path("admin/", admin.site.urls),
     path("health/", health, name="health"),
     path("api/v1/", include("apps.clinica.urls")),

@@ -1,0 +1,35 @@
+{% extends "clinica/base.html" %}
+{% block title %}Horário e histórico | Espaço Desenvolver{% endblock %}
+{% block conteudo %}
+<div class="cabecalho">
+  <div><span class="rotulo">ATENDIMENTOS · TESTES</span><h1>{% if form %}Remarcar atendimento{% else %}Horário e histórico{% endif %}</h1></div>
+</div>
+<p class="agenda-atalho"><a class="secundario" href="{{ voltar }}">Voltar à agenda</a></p>
+<div class="aviso">Use apenas dados fictícios.</div>
+<section class="painel avaliacao">
+  <h2>Horário atual</h2>
+  <p>{{ item.inicio|date:"d/m/Y" }} · {{ item.inicio|time:"H:i" }}–{{ item.fim|time:"H:i" }}{% if item.cancelado_em %} · Cancelado{% endif %}</p>
+  <p>Prontuário {{ item.paciente.numero_prontuario }} · {{ item.profissional.get_full_name|default:item.profissional.username }}</p>
+  {% if aviso %}<p class="aviso" role="alert">{{ aviso }}</p>{% endif %}
+  {% if form %}
+  <p class="ajuda">Se o novo horário não estiver livre, o horário atual será mantido.</p>
+  <form method="post">
+    {% csrf_token %}
+    {{ form }}
+    <div><button class="principal" type="submit">Confirmar remarcação</button></div>
+  </form>
+  {% endif %}
+</section>
+<section class="painel avaliacao">
+  <h2>Histórico de horários</h2>
+  {% for mudanca in historico %}
+  <article class="registro">
+    <p>De {{ mudanca.inicio_anterior|date:"d/m/Y" }}, {{ mudanca.inicio_anterior|time:"H:i" }}–{{ mudanca.fim_anterior|time:"H:i" }}.</p>
+    <p>Para {{ mudanca.novo_inicio|date:"d/m/Y" }}, {{ mudanca.novo_inicio|time:"H:i" }}–{{ mudanca.novo_fim|time:"H:i" }}.</p>
+    <p class="meta">Por {{ mudanca.autor.get_full_name|default:mudanca.autor.username }}, em {{ mudanca.criada_em|date:"d/m/Y" }} às {{ mudanca.criada_em|time:"H:i" }}.</p>
+  </article>
+  {% empty %}
+  <p class="ajuda">Ainda não houve remarcações.</p>
+  {% endfor %}
+</section>
+{% endblock %}

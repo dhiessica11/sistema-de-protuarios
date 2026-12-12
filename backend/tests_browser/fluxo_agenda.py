@@ -114,3 +114,51 @@ def test_filtro_admin_e_navegacao_por_dia_no_celular(live_server, settings):
             expect(seletor).to_have_value(str(outra.profissional_id))
         finally:
             browser.close()
+
+
+def test_remarcar_sem_perder_horario_em_conflito(live_server, settings):
+    settings.DEBUG = True
+    settings.WEB_CONSULTA_HABILITADA = True
+    settings.AGENDA_TESTE_HABILITADA = True
+    admin = AdminFactory(username="admin-remarcar")
+    equipe = PacienteEquipeFactory(paciente__nome_civil="Paciente fictício que será remarcado")
+    outra = PacienteEquipeFactory(profissional=equipe.profissional)
+    dia = timezone.localdate() + timedelta(days=1)
+    prontuario = equipe.paciente.numero_prontuario
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(
+            executable_path=os.environ.get("PRONTUARIO_CHROMIUM_EXECUTAVEL")
+        )
+        try:
+            page = browser.new_page(viewport={"width": 390, "height": 844})
+            page.set_default_timeout(6000)
+            entrar(page, live_server.url, admin)
+            page.get_by_label("Data da agenda").fill(dia.isoformat())
+            page.get_by_role("button", name="Consultar dia").click()
+            for vinculo, inicio, fim in [(equipe, "09:00", "09:30"), (outra, "10:00", "10:30")]:
+                page.get_by_label("Paciente fictício").select_option(str(vinculo.paciente_id))
+                page.get_by_label("Profissional:", exact=True).select_option(
+                    str(vinculo.profissional_id)
+                )
+                page.get_by_label("Início:", exact=True).fill(inicio)
+                page.get_by_label("Fim:", exact=True).fill(fim)
+                page.get_by_role("button", name="Marcar atendimento").click()
+                expect(page.get_by_role("status")).to_have_text("Atendimento marcado.")
+
+            page.get_by_role("link", name=f"Remarcar horário das 09:00 de {prontuario}").click()
+            page.get_by_label("Início:", exact=True).fill("10:00")
+            page.get_by_label("Fim:", exact=True).fill("10:30")
+            page.get_by_role("button", name="Confirmar remarcação").click()
+            expect(page.get_by_text("horário reservado", exact=False)).to_be_visible()
+            expect(page.get_by_text("09:00–09:30", exact=False)).to_be_visible()
+
+            page.get_by_label("Início:", exact=True).fill("10:30")
+            page.get_by_label("Fim:", exact=True).fill("11:00")
+            page.get_by_role("button", name="Confirmar remarcação").click()
+            expect(page.get_by_role("status")).to_have_text("Atendimento remarcado.")
+            page.get_by_role("link", name=f"Remarcar horário das 10:30 de {prontuario}").click()
+            expect(page.get_by_role("article")).to_contain_text("09:00–09:30")
+            expect(page.get_by_role("article")).to_contain_text("10:30–11:00")
+        finally:
+            browser.close()

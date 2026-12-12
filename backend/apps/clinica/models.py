@@ -649,3 +649,27 @@ class Agendamento(UUIDModel, TimestampedModel):
                 name="agenda_cancelamento_com_autor",
             ),
         ]
+
+
+class RemarcacaoAgendamento(UUIDModel):
+    """Histórico operacional de mudança do horário sem substituir o atendimento."""
+
+    agendamento = models.ForeignKey(
+        Agendamento, on_delete=models.PROTECT, related_name="remarcacoes"
+    )
+    inicio_anterior = models.DateTimeField()
+    fim_anterior = models.DateTimeField()
+    novo_inicio = models.DateTimeField()
+    novo_fim = models.DateTimeField()
+    autor = models.ForeignKey(Usuario, on_delete=models.PROTECT, related_name="+")
+    criada_em = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-criada_em", "-pk"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(fim_anterior__gt=models.F("inicio_anterior"))
+                & models.Q(novo_fim__gt=models.F("novo_inicio")),
+                name="remarcacao_intervalos_validos",
+            )
+        ]
