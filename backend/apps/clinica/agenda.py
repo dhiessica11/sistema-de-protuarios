@@ -19,6 +19,8 @@ from django.views.decorators.http import require_http_methods, require_POST
 from .models import Agendamento, Paciente, PacienteEquipe, StatusPaciente, TipoUsuario, Usuario
 
 TIPOS_CLINICOS = (TipoUsuario.FONO, TipoUsuario.TO, TipoUsuario.PSICO)
+PRIMEIRO_DIA = date(2000, 1, 1)
+ULTIMO_DIA = date(2099, 12, 31)
 
 
 def habilitada():
@@ -29,25 +31,42 @@ def habilitada():
     )
 
 
-class SeletorDia(forms.Form):
+class EscolhaProfissional(forms.ModelChoiceField):
+    def label_from_instance(self, obj):
+        nome = obj.get_full_name()
+        return f"{nome} ({obj.username})" if nome else obj.username
+
+
+def _profissionais():
+    return (
+        Usuario.objects.filter(tipo__in=TIPOS_CLINICOS)
+        .only("first_name", "last_name", "username")
+        .order_by("first_name", "last_name", "username")
+    )
+
+
+class FiltrosAgenda(forms.Form):
     dia = forms.DateField(
         label="Data da agenda",
         input_formats=["%Y-%m-%d"],
         widget=forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}),
     )
 
+    def __init__(self, *args, admin, **kwargs):
+        super().__init__(*args, **kwargs)
+        if admin:
+            self.fields["filtro_profissional"] = EscolhaProfissional(
+                label="Filtrar por profissional",
+                queryset=_profissionais(),
+                required=False,
+                empty_label="Todos os profissionais",
+            )
+
     def clean_dia(self):
         dia = self.cleaned_data["dia"]
-        # Também garante que o intervalo [dia, dia seguinte) pode ser calculado.
-        if not date(2000, 1, 1) <= dia <= date(2099, 12, 31):
+        if not PRIMEIRO_DIA <= dia <= ULTIMO_DIA:
             raise forms.ValidationError("Escolha uma data entre 2000 e 2099.")
         return dia
-
-
-class EscolhaProfissional(forms.ModelChoiceField):
-    def label_from_instance(self, obj):
-        nome = obj.get_full_name()
-        return f"{nome} ({obj.username})" if nome else obj.username
 
 
 class FormAgendamento(forms.Form):
@@ -72,11 +91,7 @@ class FormAgendamento(forms.Form):
             .only("numero_prontuario", "nome_civil")
             .order_by("numero_prontuario")
         )
-        self.fields["profissional"].queryset = (
-            Usuario.objects.filter(tipo__in=TIPOS_CLINICOS, is_active=True)
-            .only("first_name", "last_name", "username")
-            .order_by("first_name", "last_name", "username")
-        )
+        self.fields["profissional"].queryset = _profissionais().filter(is_active=True)
 
     def clean(self):
         dados = super().clean()
@@ -121,7 +136,7 @@ def marcar(*, paciente, profissional, inicio, fim, criado_por):
     )
 
 
-def _por_dia(usuario, dia):
+def _por_dia(usuario, dia, profissional_id=None):
     tz = timezone.get_current_timezone()
     inicio = timezone.make_aware(datetime.combine(dia, time.min), tz)
     fim = timezone.make_aware(datetime.combine(dia + timedelta(days=1), time.min), tz)
@@ -135,6 +150,8 @@ def _por_dia(usuario, dia):
             ),
             profissional=usuario,
         )
+    elif profissional_id is not None:
+        qs = qs.filter(profissional_id=profissional_id)
     return qs.select_related("paciente", "profissional").only(
         "inicio",
         "fim",
@@ -148,8 +165,24 @@ def _por_dia(usuario, dia):
     )
 
 
-def _url_do_dia(dia):
-    return reverse("web-agenda", query={"dia": dia.isoformat()})
+def _url_do_dia(dia, profissional_id=None):
+    query = {"dia": dia.isoformat()}
+    if profissional_id is not None:
+        query["filtro_profissional"] = profissional_id
+    return reverse("web-agenda", query=query)
+
+
+def _navegacao(dia, hoje, profissional_id):
+    return {
+        "atual": _url_do_dia(dia, profissional_id),
+        "hoje": _url_do_dia(hoje, profissional_id),
+        "anterior": _url_do_dia(dia - timedelta(days=1), profissional_id)
+        if dia > PRIMEIRO_DIA
+        else None,
+        "proximo": _url_do_dia(dia + timedelta(days=1), profissional_id)
+        if dia < ULTIMO_DIA
+        else None,
+    }
 
 
 def _autorizar(request, *, admin=False):
@@ -172,23 +205,34 @@ def consultar(request):
         return bloqueio
 
     hoje = timezone.localdate()
-    data = request.GET if request.method == "POST" or "dia" in request.GET else None
-    seletor = SeletorDia(data, initial={"dia": hoje})
-    dia = hoje if data is None else (seletor.cleaned_data["dia"] if seletor.is_valid() else None)
+    admin = request.user.eh_admin
+    data = request.GET.copy()
+    if request.method == "GET":
+        data.setdefault("dia", hoje.isoformat())
+    filtros = FiltrosAgenda(data, admin=admin)
+    dia = filtros.cleaned_data["dia"] if filtros.is_valid() else None
+    filtrado = filtros.cleaned_data.get("filtro_profissional")
+    profissional_id = filtrado.pk if filtrado else None
 
     form = None
+    navegacao = _navegacao(dia, hoje, profissional_id) if dia is not None else None
     status = 200 if dia is not None else 400
-    if dia is not None and request.user.eh_admin:
-        form = FormAgendamento(request.POST if request.method == "POST" else None, dia=dia)
+    if dia is not None and admin:
+        form = FormAgendamento(
+            request.POST if request.method == "POST" else None,
+            dia=dia,
+            initial={"profissional": profissional_id},
+        )
         if request.method == "POST":
             if form.is_valid():
                 try:
-                    marcar(**form.cleaned_data, criado_por=request.user)
+                    item = marcar(**form.cleaned_data, criado_por=request.user)
                 except forms.ValidationError as erro:
                     form.add_error(None, erro)
                 else:
                     messages.success(request, "Atendimento marcado.")
-                    return redirect(_url_do_dia(dia))
+                    # Se já havia filtro, mostre a agenda do profissional escolhido na marcação.
+                    return redirect(_url_do_dia(dia, item.profissional_id if filtrado else None))
             status = 400
 
     return render(
@@ -196,10 +240,12 @@ def consultar(request):
         "clinica/agenda.html",
         {
             "dia": dia,
-            "seletor": seletor,
+            "filtros": filtros,
+            "navegacao": navegacao,
+            "profissional_id": profissional_id,
             "form": form,
             "fuso": timezone.get_current_timezone_name(),
-            "agendamentos": _por_dia(request.user, dia) if dia is not None else (),
+            "agendamentos": _por_dia(request.user, dia, profissional_id) if dia is not None else (),
         },
         status=status,
     )
@@ -211,7 +257,7 @@ def cancelar(request, pk):
     if bloqueio := _autorizar(request, admin=True):
         return bloqueio
 
-    agendamento = get_object_or_404(Agendamento.objects.only("inicio"), pk=pk)
+    agendamento = get_object_or_404(Agendamento.objects.only("inicio", "profissional_id"), pk=pk)
     # Só a primeira solicitação muda a autoria e a data do cancelamento.
     agora = timezone.now()
     alterados = Agendamento.objects.filter(pk=pk, cancelado_em__isnull=True).update(
@@ -220,4 +266,8 @@ def cancelar(request, pk):
     messages.success(
         request, "Atendimento cancelado." if alterados else "O atendimento já estava cancelado."
     )
-    return redirect(_url_do_dia(timezone.localdate(agendamento.inicio)))
+    profissional_id = agendamento.profissional_id
+    filtrar = request.GET.get("filtro_profissional") == str(profissional_id)
+    return redirect(
+        _url_do_dia(timezone.localdate(agendamento.inicio), profissional_id if filtrar else None)
+    )

@@ -190,3 +190,74 @@ def test_marcacoes_simultaneas_nao_duplicam_horario(cenario, compartilhado):
     with ThreadPoolExecutor(max_workers=2) as pool:
         assert sorted(pool.map(tentar, [equipe, outra])) == ["conflito", "gravou"]
     assert Agendamento.objects.count() == 1
+
+
+def url_filtrada(dia, vinculo):
+    return reverse(
+        "web-agenda",
+        query={"dia": dia.isoformat(), "filtro_profissional": vinculo.profissional_id},
+    )
+
+
+@pytest.mark.django_db
+def test_filtro_admin_preserva_profissional_na_navegacao_e_no_cancelamento(client, cenario):
+    admin, equipe, dia = cenario
+    outra_equipe = PacienteEquipeFactory()
+    client.force_login(admin)
+    url = url_filtrada(dia, equipe)
+    assert client.post(url, payload(equipe)).url == url
+    # Se foi selecionado outro profissional ao marcar, o novo agendamento aparece.
+    assert client.post(url, payload(outra_equipe)).url == url_filtrada(dia, outra_equipe)
+
+    pagina = client.get(url)
+    assert list(pagina.context["agendamentos"].values_list("paciente_id", flat=True)) == [
+        equipe.paciente_id
+    ]
+    assert pagina.context["form"].initial["profissional"] == equipe.profissional_id
+    navegacao = pagina.context["navegacao"]
+    assert navegacao["anterior"] == url_filtrada(dia - timedelta(days=1), equipe)
+    assert navegacao["hoje"] == url_filtrada(timezone.localdate(), equipe)
+    assert navegacao["proximo"] == url_filtrada(dia + timedelta(days=1), equipe)
+
+    item = Agendamento.objects.get(paciente=equipe.paciente)
+    cancelar = reverse(
+        "web-agenda-cancelar",
+        args=[item.pk],
+        query={"filtro_profissional": equipe.profissional_id},
+    )
+    assert client.post(cancelar).url == url
+    item.refresh_from_db()
+    assert item.cancelado_por == admin
+
+
+@pytest.mark.django_db
+def test_filtro_e_apenas_admin_e_datas_limite_nao_geram_links_invalidos(client, cenario):
+    admin, equipe, dia = cenario
+    outra_equipe = PacienteEquipeFactory()
+    client.force_login(admin)
+    assert client.post(url_agenda(dia), payload(equipe)).status_code == 302
+    assert client.post(url_agenda(dia), payload(outra_equipe)).status_code == 302
+    invalido = reverse(
+        "web-agenda", query={"dia": dia.isoformat(), "filtro_profissional": admin.pk}
+    )
+    assert client.get(invalido).status_code == 400
+    assert (
+        client.get(reverse("web-agenda", query={"dia": "2000-01-01"})).context["navegacao"][
+            "anterior"
+        ]
+        is None
+    )
+    assert (
+        client.get(reverse("web-agenda", query={"dia": "2099-12-31"})).context["navegacao"][
+            "proximo"
+        ]
+        is None
+    )
+
+    client.force_login(equipe.profissional)
+    pagina = client.get(url_filtrada(dia, outra_equipe))
+    assert pagina.status_code == 200
+    assert "filtro_profissional" not in pagina.context["filtros"].fields
+    assert list(pagina.context["agendamentos"].values_list("paciente_id", flat=True)) == [
+        equipe.paciente_id
+    ]

@@ -21,3 +21,6 @@
 .agenda-atalho{margin:0 0 20px}
 .agenda-atalho a{display:inline-block;text-decoration:none}
 .errorlist{color:#9b392c;margin:4px 0;padding-left:22px}
+
+.agenda-navegacao{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
+.agenda-navegacao a{text-decoration:none}
