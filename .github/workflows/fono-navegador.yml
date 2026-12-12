@@ -62,3 +62,5 @@ jobs:
         run: python -m playwright install --with-deps --only-shell chromium
       - name: Testar fluxo de fono e correções
         run: python -m pytest -q tests_browser/fluxo_fono.py
+      - name: Testar marcação e cancelamento na agenda
+        run: python -m pytest -q tests_browser/fluxo_agenda.py

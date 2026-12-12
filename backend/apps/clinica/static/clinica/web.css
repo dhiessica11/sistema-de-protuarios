@@ -17,3 +17,10 @@
 .busca-pacientes label{font-size:.85rem;font-weight:650}
 .busca-pacientes input{min-width:0;width:100%;border:1px solid #ccdcd0;border-radius:8px;padding:10px;font:inherit}
 .busca-pacientes div{display:flex;flex-wrap:wrap;gap:8px}
+
+.agenda-atalho{margin:0 0 20px}
+.agenda-atalho a{display:inline-block;text-decoration:none}
+.errorlist{color:#9b392c;margin:4px 0;padding-left:22px}
+
+.agenda-navegacao{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
+.agenda-navegacao a{text-decoration:none}

@@ -8,6 +8,7 @@ from django.shortcuts import render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 
+from . import agenda
 from .permissions import admin_clinico_teste
 
 
@@ -43,6 +44,7 @@ def inicio(request):
         request,
         "clinica/inicio.html",
         {
+            "agenda_habilitada": agenda.habilitada(),
             "clinico": request.user.eh_profissional_clinico or admin_clinico_teste(request.user),
             "fono": request.user.tipo == "fono" or admin_clinico_teste(request.user),
             "admin_teste": admin_clinico_teste(request.user),

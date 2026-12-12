@@ -1,0 +1,116 @@
+"""Teste optativo da agenda, sem dados reais de pacientes."""
+
+import os
+from datetime import timedelta
+
+from django.utils import timezone
+from playwright.sync_api import expect, sync_playwright
+
+from apps.clinica.factories import AdminFactory, PacienteEquipeFactory
+
+
+def entrar(page, base, conta):
+    page.goto(f"{base}/entrar/")
+    page.get_by_label("Usuário").fill(conta.username)
+    page.get_by_label("Senha").fill("senha-de-teste-12chars")
+    page.get_by_role("button", name="Entrar").click()
+    page.get_by_role("link", name="Abrir agenda de atendimentos").click()
+
+
+def test_marcar_consultar_e_cancelar_no_navegador(live_server, settings):
+    settings.DEBUG = True
+    settings.WEB_CONSULTA_HABILITADA = True
+    settings.AGENDA_TESTE_HABILITADA = True
+    admin = AdminFactory(username="admin-agenda")
+    vinculo = PacienteEquipeFactory(paciente__nome_civil="Paciente Fictício da Agenda")
+    dia = (timezone.localdate() + timedelta(days=1)).isoformat()
+    prontuario = vinculo.paciente.numero_prontuario
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(
+            executable_path=os.environ.get("PRONTUARIO_CHROMIUM_EXECUTAVEL")
+        )
+        try:
+            page = browser.new_page(viewport={"width": 390, "height": 844})
+            page.set_default_timeout(6000)
+            entrar(page, live_server.url, admin)
+            page.get_by_label("Data da agenda").fill(dia)
+            page.get_by_role("button", name="Consultar dia").click()
+            page.get_by_label("Paciente fictício").select_option(str(vinculo.paciente_id))
+            page.get_by_label("Profissional:", exact=True).select_option(
+                str(vinculo.profissional_id)
+            )
+            page.get_by_label("Início:", exact=True).fill("09:00")
+            page.get_by_label("Fim:", exact=True).fill("09:30")
+            page.get_by_role("button", name="Marcar atendimento").click()
+            expect(page.get_by_role("status")).to_have_text("Atendimento marcado.")
+            expect(page.get_by_role("article")).to_contain_text(prontuario)
+
+            leitura = browser.new_page()
+            leitura.set_default_timeout(6000)
+            entrar(leitura, live_server.url, vinculo.profissional)
+            leitura.get_by_label("Data da agenda").fill(dia)
+            leitura.get_by_role("button", name="Consultar dia").click()
+            expect(leitura.get_by_role("article")).to_contain_text("09:00–09:30")
+            expect(leitura.get_by_role("button", name="Marcar atendimento")).to_have_count(0)
+
+            page.get_by_role("button", name=f"Cancelar horário das 09:00 de {prontuario}").click()
+            expect(page.get_by_role("status")).to_have_text("Atendimento cancelado.")
+            leitura.reload()
+            expect(leitura.get_by_role("article")).to_contain_text("Cancelado")
+        finally:
+            browser.close()
+
+
+def test_filtro_admin_e_navegacao_por_dia_no_celular(live_server, settings):
+    settings.DEBUG = True
+    settings.WEB_CONSULTA_HABILITADA = True
+    settings.AGENDA_TESTE_HABILITADA = True
+    admin = AdminFactory(username="admin-filtro")
+    equipe = PacienteEquipeFactory(paciente__nome_civil="Primeiro paciente fictício")
+    outra = PacienteEquipeFactory(paciente__nome_civil="Segundo paciente fictício")
+    dia = timezone.localdate() + timedelta(days=1)
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(
+            executable_path=os.environ.get("PRONTUARIO_CHROMIUM_EXECUTAVEL")
+        )
+        try:
+            page = browser.new_page(viewport={"width": 390, "height": 844})
+            page.set_default_timeout(6000)
+            entrar(page, live_server.url, admin)
+            page.get_by_label("Data da agenda").fill(dia.isoformat())
+            page.get_by_role("button", name="Consultar dia").click()
+
+            for vinculo in [equipe, outra]:
+                page.get_by_label("Paciente fictício").select_option(str(vinculo.paciente_id))
+                page.get_by_label("Profissional:", exact=True).select_option(
+                    str(vinculo.profissional_id)
+                )
+                page.get_by_label("Início:", exact=True).fill("09:00")
+                page.get_by_label("Fim:", exact=True).fill("09:30")
+                page.get_by_role("button", name="Marcar atendimento").click()
+                expect(page.get_by_role("status")).to_have_text("Atendimento marcado.")
+
+            expect(page.get_by_role("article")).to_have_count(2)
+            seletor = page.get_by_label("Filtrar por profissional")
+            seletor.select_option(str(outra.profissional_id))
+            page.get_by_role("button", name="Consultar dia").click()
+            expect(page.get_by_role("article")).to_have_count(1)
+            expect(page.get_by_role("article")).to_contain_text(outra.paciente.numero_prontuario)
+
+            page.get_by_role("link", name="Próximo dia").click()
+            expect(page.get_by_label("Data da agenda")).to_have_value(
+                (dia + timedelta(days=1)).isoformat()
+            )
+            expect(seletor).to_have_value(str(outra.profissional_id))
+            expect(page.get_by_role("article")).to_have_count(0)
+            page.get_by_role("link", name="Dia anterior").click()
+            expect(page.get_by_role("article")).to_contain_text(outra.paciente.numero_prontuario)
+            page.get_by_role("link", name="Hoje", exact=True).click()
+            expect(page.get_by_label("Data da agenda")).to_have_value(
+                timezone.localdate().isoformat()
+            )
+            expect(seletor).to_have_value(str(outra.profissional_id))
+        finally:
+            browser.close()

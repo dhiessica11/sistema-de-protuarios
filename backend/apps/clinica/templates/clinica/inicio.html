@@ -1,6 +1,7 @@
 {% extends 'clinica/base.html' %}{% load static %}{% block conteudo %}
 <div class="cabecalho"><div><span class="rotulo">ÁREA DE TRABALHO · TESTES</span><h1>Olá, {{ user.first_name|default:user.username }}</h1><p>Consulte os pacientes disponíveis para seu perfil.</p></div><span class="perfil">{{ user.get_tipo_display }}</span></div>
 <div class="aviso">Ambiente de desenvolvimento: utilize apenas dados fictícios. Os registros estão sem assinatura.{% if admin_teste %} A conta administrativa pode operar dados fictícios e suas ações ficam identificadas como administrativas.{% endif %}</div>
+{% if agenda_habilitada %}<p class="agenda-atalho"><a class="secundario" href="{% url 'web-agenda' %}">Abrir agenda de atendimentos</a></p>{% endif %}
 {% if admin_teste %}<details class="painel avaliacao"><summary>Novo paciente fictício</summary>
 <p class="ajuda">Use somente dados inventados para testar o sistema. O cadastro de responsável pode ser feito após salvar o paciente.</p>
 <form id="form-novo-paciente">{% csrf_token %}

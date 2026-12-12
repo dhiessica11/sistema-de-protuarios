@@ -622,3 +622,30 @@ class SessaoFono(UUIDModel):
     observacoes = EncryptedTextField(key="A", blank=True)
     tentativas_cifradas = EncryptedTextField(key="A")
     criado_em = models.DateTimeField(auto_now_add=True)
+
+
+class Agendamento(UUIDModel, TimestampedModel):
+    """Horário operacional de teste. Não é um registro clínico."""
+
+    paciente = models.ForeignKey(Paciente, on_delete=models.PROTECT)
+    profissional = models.ForeignKey(Usuario, on_delete=models.PROTECT, related_name="+")
+    inicio = models.DateTimeField(db_index=True)
+    fim = models.DateTimeField()
+    criado_por = models.ForeignKey(Usuario, on_delete=models.PROTECT, related_name="+")
+    cancelado_em = models.DateTimeField(null=True, blank=True)
+    cancelado_por = models.ForeignKey(
+        Usuario, on_delete=models.PROTECT, related_name="+", null=True, blank=True
+    )
+
+    class Meta:
+        ordering = ["inicio", "pk"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(fim__gt=models.F("inicio")), name="agenda_fim_apos_inicio"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(cancelado_em__isnull=True, cancelado_por__isnull=True)
+                | models.Q(cancelado_em__isnull=False, cancelado_por__isnull=False),
+                name="agenda_cancelamento_com_autor",
+            ),
+        ]
