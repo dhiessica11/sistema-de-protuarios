@@ -1,0 +1,28 @@
+{% extends "clinica/base.html" %}
+{% block title %}Faltas para revisão | Espaço Desenvolver{% endblock %}
+{% block conteudo %}
+<div class="cabecalho">
+  <div><span class="rotulo">AGENDA · TESTES</span><h1>Faltas para revisão</h1></div>
+</div>
+<p class="agenda-atalho"><a class="secundario" href="{% url 'web-agenda' %}">Voltar à agenda</a></p>
+<div class="aviso">Use somente dados fictícios. Esta lista não encerra prontuários nem envia avisos.</div>
+<section class="painel avaliacao">
+  <h2>Prontuários com {{ limite_faltas }} ou mais faltas seguidas</h2>
+  <p class="ajuda">Considera apenas atendimentos encerrados e não cancelados. Presença ou resultado pendente interrompe a sequência.</p>
+  {% for paciente in pagina %}
+  <article class="registro">
+    <h3>Prontuário {{ paciente.numero_prontuario }}</h3>
+    <p>Última falta confirmada: {{ paciente.ultima_falta|date:"d/m/Y" }}.</p>
+  </article>
+  {% empty %}
+  <p>Nenhum prontuário para revisão.</p>
+  {% endfor %}
+  {% if pagina.has_other_pages %}
+  <nav class="agenda-navegacao" aria-label="Páginas de faltas para revisão">
+    {% if pagina.has_previous %}<a class="secundario" href="?pagina={{ pagina.previous_page_number }}">Página anterior</a>{% endif %}
+    <p>Página {{ pagina.number }} de {{ pagina.paginator.num_pages }}</p>
+    {% if pagina.has_next %}<a class="secundario" href="?pagina={{ pagina.next_page_number }}">Próxima página</a>{% endif %}
+  </nav>
+  {% endif %}
+</section>
+{% endblock %}

@@ -7,7 +7,7 @@ from django.utils import timezone
 from playwright.sync_api import expect, sync_playwright
 
 from apps.clinica.factories import AdminFactory, PacienteEquipeFactory
-from apps.clinica.models import Agendamento
+from apps.clinica.models import Agendamento, ResultadoAgendamento
 
 
 def entrar(page, base, conta):
@@ -219,5 +219,41 @@ def test_registrar_e_corrigir_presenca_no_navegador(live_server, settings):
             page.get_by_role("link", name=link).click()
             expect(page.get_by_role("heading", name="Resultado atual: Presença")).to_be_visible()
             expect(page.get_by_role("article").first).to_contain_text("Falta → Presença")
+        finally:
+            browser.close()
+
+
+def test_admin_consulta_quatro_faltas_seguidas_no_navegador(live_server, settings):
+    settings.DEBUG = True
+    settings.WEB_CONSULTA_HABILITADA = True
+    settings.AGENDA_TESTE_HABILITADA = True
+    admin = AdminFactory(username="admin-faltas")
+    vinculo = PacienteEquipeFactory()
+    agora = timezone.now()
+    for dias in range(1, 5):
+        fim = agora - timedelta(days=dias)
+        Agendamento.objects.create(
+            paciente=vinculo.paciente,
+            profissional=vinculo.profissional,
+            criado_por=admin,
+            inicio=fim - timedelta(minutes=30),
+            fim=fim,
+            resultado=ResultadoAgendamento.FALTA,
+        )
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(
+            executable_path=os.environ.get("PRONTUARIO_CHROMIUM_EXECUTAVEL")
+        )
+        try:
+            page = browser.new_page(viewport={"width": 390, "height": 844})
+            page.set_default_timeout(6000)
+            entrar(page, live_server.url, admin)
+            page.get_by_role("link", name="Faltas para revisão").click()
+            expect(page.get_by_role("heading", name="Faltas para revisão")).to_be_visible()
+            expect(page.get_by_role("article")).to_contain_text(vinculo.paciente.numero_prontuario)
+            expect(page.get_by_role("article")).to_contain_text("Última falta confirmada")
+            page.get_by_role("link", name="Voltar à agenda").click()
+            expect(page.get_by_role("heading", name="Agenda de atendimentos")).to_be_visible()
         finally:
             browser.close()
