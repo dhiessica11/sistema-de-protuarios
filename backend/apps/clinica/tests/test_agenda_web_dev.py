@@ -53,7 +53,7 @@ def test_marca_consulta_e_cancela_sem_apagar(client, cenario):
     assert item.criado_por == admin
     assert timezone.localtime(item.inicio).time() == time(9)
     assert item.paciente.numero_prontuario in resposta.content.decode()
-    assert not client.get(url_agenda(dia + timedelta(days=1))).context["agendamentos"].exists()
+    assert not client.get(url_agenda(dia + timedelta(days=1))).context["horarios"]
     cancelar = reverse("web-agenda-cancelar", args=[item.pk])
     assert client.get(cancelar).status_code == 405
     dados_cancelamento = {"versao": item.atualizado_em.isoformat()}
@@ -211,9 +211,7 @@ def test_filtro_admin_preserva_profissional_na_navegacao_e_no_cancelamento(clien
     assert client.post(url, payload(outra_equipe)).url == url_filtrada(dia, outra_equipe)
 
     pagina = client.get(url)
-    assert list(pagina.context["agendamentos"].values_list("paciente_id", flat=True)) == [
-        equipe.paciente_id
-    ]
+    assert [item.paciente_id for item, _ in pagina.context["horarios"]] == [equipe.paciente_id]
     assert pagina.context["form"].initial["profissional"] == equipe.profissional_id
     navegacao = pagina.context["navegacao"]
     assert navegacao["anterior"] == url_filtrada(dia - timedelta(days=1), equipe)
@@ -259,9 +257,7 @@ def test_filtro_e_apenas_admin_e_datas_limite_nao_geram_links_invalidos(client, 
     pagina = client.get(url_filtrada(dia, outra_equipe))
     assert pagina.status_code == 200
     assert "filtro_profissional" not in pagina.context["filtros"].fields
-    assert list(pagina.context["agendamentos"].values_list("paciente_id", flat=True)) == [
-        equipe.paciente_id
-    ]
+    assert [item.paciente_id for item, _ in pagina.context["horarios"]] == [equipe.paciente_id]
 
 
 @pytest.mark.django_db
@@ -322,8 +318,10 @@ def test_remarcacao_em_conflito_mantem_reserva_e_sucesso_preserva_historico(clie
     client.force_login(equipe.profissional)
     assert client.get(url).status_code == 403
     assert client.post(url, novo_horario).status_code == 403
-    assert not client.get(url_agenda(dia)).context["agendamentos"].exists()
-    assert client.get(url_agenda(novo_dia)).context["agendamentos"].filter(pk=item.pk).exists()
+    assert not client.get(url_agenda(dia)).context["horarios"]
+    assert any(
+        horario.pk == item.pk for horario, _ in client.get(url_agenda(novo_dia)).context["horarios"]
+    )
 
 
 @pytest.mark.django_db

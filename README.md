@@ -11,7 +11,7 @@ Single-tenant, self-hosted. O projeto busca atender aos requisitos aplicáveis d
 Verificações de referência antes de integrar mudanças:
 
 - Instalação com hashes de `backend/requirements-dev.lock` e projeto sem nova resolução
-- `python manage.py makemigrations --check --dry-run` → "No changes detected"
+- `DJANGO_SETTINGS_MODULE=config.settings.test python manage.py makemigrations --check --dry-run` → "No changes detected"
 - `ruff check .` → "All checks passed!"
 - `ruff format --check .` → "nenhuma alteração necessária"
 - `pytest` → todos os testes devem passar
@@ -25,6 +25,15 @@ Verificações de referência antes de integrar mudanças:
 Dependências do lock atual: Django 5.2.20 LTS, DRF 3.18.3 e PyNaCl 1.6.2. Instalação e atualização
 reproduzíveis em [docs/DEPENDENCIAS.md](docs/DEPENDENCIAS.md). Python 3.13 ainda
 não foi validado com este lock.
+
+## Perfil de execução obrigatório
+
+O projeto não escolhe desenvolvimento por padrão ao iniciar Django ou configurar o
+worker Celery. Informe `DJANGO_SETTINGS_MODULE` antes de executar fora do Docker, ou
+use `--settings=config.settings.dev` em comandos Django de desenvolvimento. O Compose
+de desenvolvimento já lê a seleção explícita no `.env`, a partir de `.env.example`.
+Use `config.settings.test` para testes; não reutilize as configurações de desenvolvimento
+em uma implantação real.
 
 ## Instalação com Docker
 
@@ -180,11 +189,13 @@ Rebuild: `docker compose up --build --force-recreate web`.
 - [x] **Lote 1** — Infra Docker + Django base
 - [x] **Lote 2 (v0.2.2)** — Models core + cifra multi-chave + API v1 + 39 testes na entrega original
 - [ ] **Lote 3** — Registro clínico + autoria imutável + retificação + assinatura qualificada ICP-Brasil (integração futura)
-- [ ] **Lote 4** — [Agenda de teste](docs/clinica/agenda-teste.md): consulta, marcação, remarcação, cancelamento e presença/falta manual e sinalização interna de faltas; disponibilidade, feriados e avisos pendentes
+- [ ] **Lote 4** — [Agenda de teste](docs/clinica/agenda-teste.md): consulta, marcação, remarcação, cancelamento e presença/falta manual, resumo diário com filtro e sinalização interna de faltas; disponibilidade, feriados e avisos pendentes
 - [ ] **Lote 5** — Documentos + upload seguro + ClamAV
 - [ ] **Lote 6** — Portal responsável
 - [ ] **Lote 7** — Log auditoria com hash encadeado + Loki
 - [ ] **Lote 8** — Frontend React
+
+O [checklist de conclusão](docs/validacao/checklist-conclusao.md) separa os critérios de desenvolvimento, aceite e implantação.
 
 ## Estado dos controles de segurança
 

@@ -22,10 +22,18 @@
     <a class="secundario" href="{{ navegacao.hoje }}">Hoje</a>
     {% if navegacao.proximo %}<a class="secundario" href="{{ navegacao.proximo }}">Próximo dia</a>{% endif %}
   </nav>
+  <section class="agenda-resumo" aria-labelledby="agenda-resumo-titulo">
+    <h3 id="agenda-resumo-titulo">Resumo do dia</h3>
+    <dl>
+      {% for rotulo, total in resumo %}
+      <div><dt>{{ rotulo }}</dt><dd>{{ total }}</dd></div>
+      {% endfor %}
+    </dl>
+  </section>
   <div aria-label="Horários do dia">
-    {% for agendamento in agendamentos %}
+    {% for agendamento, situacao_horario in horarios %}
     <article class="registro">
-      <p><strong>{{ agendamento.inicio|time:"H:i" }}–{{ agendamento.fim|time:"H:i" }}</strong> · {% if agendamento.cancelado_em %}Cancelado{% elif agendamento.resultado != "pendente" %}{{ agendamento.get_resultado_display }}{% elif agendamento.fim <= agora %}Sem resultado{% else %}Marcado{% endif %}</p>
+      <p><strong>{{ agendamento.inicio|time:"H:i" }}–{{ agendamento.fim|time:"H:i" }}</strong> · {{ situacao_horario.label }}</p>
       <p>{{ agendamento.paciente.nome_social|default:agendamento.paciente.nome_civil }} · {{ agendamento.paciente.numero_prontuario }}</p>
       {% if user.eh_admin %}
       <p>Profissional: {{ agendamento.profissional.get_full_name|default:agendamento.profissional.username }}</p>
@@ -46,7 +54,7 @@
       {% endif %}
     </article>
     {% empty %}
-    <p class="ajuda">Nenhum atendimento marcado para este dia.</p>
+    <p class="ajuda">{% if situacao %}Nenhum atendimento nesta situação para este dia.{% else %}Nenhum atendimento marcado para este dia.{% endif %}</p>
     {% endfor %}
   </div>
   {% endif %}
