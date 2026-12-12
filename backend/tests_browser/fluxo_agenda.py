@@ -7,6 +7,7 @@ from django.utils import timezone
 from playwright.sync_api import expect, sync_playwright
 
 from apps.clinica.factories import AdminFactory, PacienteEquipeFactory
+from apps.clinica.models import Agendamento
 
 
 def entrar(page, base, conta):
@@ -160,5 +161,49 @@ def test_remarcar_sem_perder_horario_em_conflito(live_server, settings):
             page.get_by_role("link", name=f"Remarcar horário das 10:30 de {prontuario}").click()
             expect(page.get_by_role("article")).to_contain_text("09:00–09:30")
             expect(page.get_by_role("article")).to_contain_text("10:30–11:00")
+        finally:
+            browser.close()
+
+
+def test_registrar_e_corrigir_presenca_no_navegador(live_server, settings):
+    settings.DEBUG = True
+    settings.WEB_CONSULTA_HABILITADA = True
+    settings.AGENDA_TESTE_HABILITADA = True
+    admin = AdminFactory(username="admin-presenca")
+    vinculo = PacienteEquipeFactory()
+    fim = timezone.now() - timedelta(days=1)
+    inicio = fim - timedelta(minutes=30)
+    item = Agendamento.objects.create(
+        paciente=vinculo.paciente,
+        profissional=vinculo.profissional,
+        inicio=inicio,
+        fim=fim,
+        criado_por=admin,
+    )
+    dia = timezone.localdate(inicio).isoformat()
+    numero = vinculo.paciente.numero_prontuario
+    link = f"Presença ou falta das {timezone.localtime(item.inicio):%H:%M} de {numero}"
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(
+            executable_path=os.environ.get("PRONTUARIO_CHROMIUM_EXECUTAVEL")
+        )
+        try:
+            page = browser.new_page(viewport={"width": 390, "height": 844})
+            page.set_default_timeout(6000)
+            entrar(page, live_server.url, admin)
+            page.get_by_label("Data da agenda").fill(dia)
+            page.get_by_role("button", name="Consultar dia").click()
+            expect(page.get_by_role("article")).to_contain_text("Sem resultado")
+            page.get_by_role("link", name=link).click()
+            page.get_by_label("Resultado do atendimento").select_option("falta")
+            page.get_by_role("button", name="Salvar resultado").click()
+            expect(page.get_by_role("status")).to_have_text("Resultado do atendimento salvo.")
+            page.get_by_role("link", name=link).click()
+            expect(page.get_by_role("article")).to_contain_text("Sem resultado → Falta")
+            page.get_by_label("Resultado do atendimento").select_option("presenca")
+            page.get_by_role("button", name="Salvar resultado").click()
+            page.get_by_role("link", name=link).click()
+            expect(page.get_by_role("heading", name="Resultado atual: Presença")).to_be_visible()
+            expect(page.get_by_role("article").first).to_contain_text("Falta → Presença")
         finally:
             browser.close()

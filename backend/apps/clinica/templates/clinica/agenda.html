@@ -22,14 +22,18 @@
   <div aria-label="Horários do dia">
     {% for agendamento in agendamentos %}
     <article class="registro">
-      <p><strong>{{ agendamento.inicio|time:"H:i" }}–{{ agendamento.fim|time:"H:i" }}</strong> · {% if agendamento.cancelado_em %}Cancelado{% else %}Marcado{% endif %}</p>
+      <p><strong>{{ agendamento.inicio|time:"H:i" }}–{{ agendamento.fim|time:"H:i" }}</strong> · {% if agendamento.cancelado_em %}Cancelado{% elif agendamento.resultado != "pendente" %}{{ agendamento.get_resultado_display }}{% elif agendamento.fim <= agora %}Sem resultado{% else %}Marcado{% endif %}</p>
       <p>{{ agendamento.paciente.nome_social|default:agendamento.paciente.nome_civil }} · {{ agendamento.paciente.numero_prontuario }}</p>
       {% if user.eh_admin %}
       <p>Profissional: {{ agendamento.profissional.get_full_name|default:agendamento.profissional.username }}</p>
       <p><a class="secundario remarcacao-link" href="{% url 'web-agenda-remarcar' agendamento.pk %}{% if profissional_id %}?filtro_profissional={{ profissional_id }}{% endif %}"
             aria-label="{% if agendamento.inicio > agora and not agendamento.cancelado_em %}Remarcar{% else %}Ver histórico do{% endif %} horário das {{ agendamento.inicio|time:'H:i' }} de {{ agendamento.paciente.numero_prontuario }}">
             {% if agendamento.inicio > agora and not agendamento.cancelado_em %}Remarcar horário{% else %}Ver horário e histórico{% endif %}</a></p>
-      {% if not agendamento.cancelado_em %}
+      {% if not agendamento.cancelado_em and agendamento.fim <= agora %}
+      <p><a class="secundario remarcacao-link" href="{% url 'web-agenda-resultado' agendamento.pk %}{% if profissional_id %}?filtro_profissional={{ profissional_id }}{% endif %}"
+            aria-label="Presença ou falta das {{ agendamento.inicio|time:'H:i' }} de {{ agendamento.paciente.numero_prontuario }}">Presença ou falta</a></p>
+      {% endif %}
+      {% if not agendamento.cancelado_em and agendamento.resultado == "pendente" %}
       <form method="post" action="{% url 'web-agenda-cancelar' agendamento.pk %}{% if profissional_id %}?filtro_profissional={{ profissional_id }}{% endif %}">
         {% csrf_token %}
         <div><button class="secundario" type="submit" aria-label="Cancelar horário das {{ agendamento.inicio|time:'H:i' }} de {{ agendamento.paciente.numero_prontuario }}">Cancelar horário</button></div>
