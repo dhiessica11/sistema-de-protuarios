@@ -180,7 +180,7 @@ Rebuild: `docker compose up --build --force-recreate web`.
 - [x] **Lote 1** — Infra Docker + Django base
 - [x] **Lote 2 (v0.2.2)** — Models core + cifra multi-chave + API v1 + 39 testes na entrega original
 - [ ] **Lote 3** — Registro clínico + autoria imutável + retificação + assinatura qualificada ICP-Brasil (integração futura)
-- [ ] **Lote 4** — [Agenda de teste](docs/clinica/agenda-teste.md): consulta, marcação, remarcação, cancelamento e presença/falta manual; disponibilidade, feriados e acompanhamento de faltas consecutivas pendentes
+- [ ] **Lote 4** — [Agenda de teste](docs/clinica/agenda-teste.md): consulta, marcação, remarcação, cancelamento e presença/falta manual e sinalização interna de faltas; disponibilidade, feriados e avisos pendentes
 - [ ] **Lote 5** — Documentos + upload seguro + ClamAV
 - [ ] **Lote 6** — Portal responsável
 - [ ] **Lote 7** — Log auditoria com hash encadeado + Loki

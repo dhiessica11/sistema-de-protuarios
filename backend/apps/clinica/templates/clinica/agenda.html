@@ -5,6 +5,9 @@
   <div><span class="rotulo">ATENDIMENTOS · TESTES</span><h1>Agenda de atendimentos</h1><p>Horários em {{ fuso }}.</p></div>
 </div>
 <p class="agenda-atalho"><a class="secundario" href="{% url 'web-inicio' %}">Voltar ao prontuário</a></p>
+{% if user.eh_admin %}
+<p class="agenda-atalho"><a class="secundario" href="{% url 'web-agenda-faltas' %}">Faltas para revisão</a></p>
+{% endif %}
 <div class="aviso">Use apenas dados fictícios. A agenda não envia notificações.</div>
 {% for message in messages %}<p class="aviso" role="status">{{ message }}</p>{% endfor %}
 <section class="painel avaliacao">

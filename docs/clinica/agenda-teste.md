@@ -24,7 +24,13 @@ Após o fim de um atendimento não cancelado, a administração abre **Presença
 
 A migração `0019` inicia os horários existentes como **Sem resultado** e não registra faltas retroativas. Esta etapa não envia avisos, não aplica regras de faltas consecutivas e não altera registros clínicos.
 
-Ficam para as próximas etapas: disponibilidade, duração padronizada, férias, feriados, acompanhamento de faltas consecutivas, recorrência e portal.
+## Faltas para revisão
+
+Em **Faltas para revisão**, a administração pode consultar os prontuários ativos cujos quatro atendimentos mais recentes já encerrados e não cancelados foram marcados manualmente como **Falta**. Usa apenas o número do prontuário e a data da última falta. Presença ou resultado pendente interrompe a sequência, e horários futuros ou cancelados não geram falta.
+
+O critério de quatro faltas seguidas vem do [ADR-008](../adr/ADR-008-regras-negocio-batch.md). A lista é somente de consulta. Não declara evasão, não altera status, não classifica atraso como falta e não envia avisos a ninguém.
+
+Ficam para as próximas etapas: disponibilidade, duração padronizada, férias, feriados, avisos de faltas e regras de atraso, recorrência e portal.
 
 ## Testes automatizados
 
