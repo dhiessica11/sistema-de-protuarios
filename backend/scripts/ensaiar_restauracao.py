@@ -3,76 +3,14 @@
 
 import argparse
 import os
-import secrets
 import shutil
-import socket
-import subprocess
-from contextlib import contextmanager
-from pathlib import Path
-from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 import django
 import psycopg
 from django.core.management import call_command
 from django.db import DatabaseError, connections, transaction
-
-
-def executar(programa, *args, ambiente, obrigatorio=True):
-    resultado = subprocess.run(
-        [str(programa), *(str(arg) for arg in args)],
-        env=ambiente,
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=120,
-    )
-    if obrigatorio and resultado.returncode:
-        # Não imprima argumentos, identidades age ou o conteúdo de um dump.
-        raise RuntimeError(f"{Path(programa).name} falhou (código {resultado.returncode}).")
-    return resultado
-
-
-@contextmanager
-def postgres_local(binario, pasta, ambiente, compartilhado, senha):
-    arquivo_senha = pasta / "senha-initdb"
-    arquivo_senha.touch(mode=0o600)
-    arquivo_senha.write_text(senha + "\n", encoding="utf-8")
-    pgpass = pasta / "pgpass"
-    pgpass.touch(mode=0o600)
-    pgpass.write_text(f"127.0.0.1:{ambiente['PGPORT']}:*:ensaio:{senha}\n", encoding="utf-8")
-    dados = pasta / "pgdata"
-    initdb = [
-        "-D",
-        dados,
-        "--auth=scram-sha-256",
-        "--pwfile",
-        arquivo_senha,
-        "-U",
-        "ensaio",
-        "--no-locale",
-        "-E",
-        "UTF8",
-    ]
-    if compartilhado is not None:
-        initdb += ["-L", compartilhado]
-    executar(binario / "initdb", *initdb, ambiente=ambiente)
-    comando = ["-D", dados, "-w"]
-    # Somente loopback. A instância não usa configuração ou volumes existentes.
-    executar(
-        binario / "pg_ctl",
-        *comando,
-        "-l",
-        pasta / "postgres.log",
-        "-o",
-        f"-h 127.0.0.1 -p {ambiente['PGPORT']} -c unix_socket_directories=''",
-        "start",
-        ambiente=ambiente,
-    )
-    try:
-        yield
-    finally:
-        executar(binario / "pg_ctl", *comando, "-m", "fast", "stop", ambiente=ambiente)
+from postgres_descartavel import argumentos_postgres, executar, laboratorio
 
 
 def cifrar_e_restaurar(pg, age, pasta, ambiente):
@@ -190,55 +128,28 @@ def validar_modelos(pg, age, pasta, ambiente):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--pg-bindir", type=Path, required=True, help="Executáveis do PostgreSQL 16"
-    )
-    parser.add_argument("--pg-sharedir", type=Path, help="Arquivos compartilhados, se relocados")
+    argumentos_postgres(parser)
     args = parser.parse_args()
-    pg = args.pg_bindir.resolve()
-    compartilhado = args.pg_sharedir.resolve() if args.pg_sharedir else None
     age = {nome: shutil.which(nome) for nome in ("age", "age-keygen")}
     if not all(age.values()):
         parser.error("Instale age e age-keygen e coloque-os no PATH.")
-    if not hasattr(os, "geteuid") or os.geteuid() == 0:
-        parser.error("Execute no Linux/WSL como usuário comum, sem sudo.")
 
-    with TemporaryDirectory(prefix="ed-restaura-") as temporaria:
-        pasta = Path(temporaria)
-        with socket.socket() as reserva:
-            reserva.bind(("127.0.0.1", 0))
-            porta = reserva.getsockname()[1]
-        ambiente = {
-            "HOME": temporaria,
-            "LANG": "C.UTF-8",
-            "PATH": os.defpath,
-            "PGHOST": "127.0.0.1",
-            "PGPORT": str(porta),
-            "PGPASSFILE": str(pasta / "pgpass"),
-            "PGUSER": "ensaio",
+    with laboratorio(args, ferramentas=("pg_dump", "pg_restore")) as (pasta, ambiente):
+        porta = ambiente["PGPORT"]
+        configuracao = {
+            "DJANGO_SETTINGS_MODULE": "config.settings.test",
+            "DATABASE_URL": f"postgresql://ensaio@127.0.0.1:{porta}/origem",
         }
-        for nome in ("postgres", "initdb", "pg_ctl", "pg_dump", "pg_restore"):
-            versao = executar(pg / nome, "--version", ambiente=ambiente).stdout
-            if "PostgreSQL) 16." not in versao:
-                parser.error(f"{nome} precisa ser do PostgreSQL 16.")
-        with postgres_local(pg, pasta, ambiente, compartilhado, secrets.token_urlsafe(32)):
-            configuracao = {
-                **ambiente,
-                "DJANGO_SETTINGS_MODULE": "config.settings.test",
-                "DATABASE_URL": f"postgresql://ensaio@127.0.0.1:{porta}/origem",
-            }
-            with patch.dict(os.environ, configuracao, clear=True):
-                with psycopg.connect(
-                    host="127.0.0.1", port=porta, user="ensaio", dbname="postgres", autocommit=True
-                ) as conexao:
-                    conexao.execute("CREATE DATABASE origem")
-                    conexao.execute("CREATE DATABASE restaurado")
+        with patch.dict(os.environ, configuracao):
+            with psycopg.connect(dbname="postgres", autocommit=True) as conexao:
+                conexao.execute("CREATE DATABASE origem")
+                conexao.execute("CREATE DATABASE restaurado")
 
-                django.setup()
-                try:
-                    validar_modelos(pg, age, pasta, ambiente)
-                finally:
-                    connections.close_all()
+            django.setup()
+            try:
+                validar_modelos(args.pg_bindir.resolve(), age, pasta, ambiente)
+            finally:
+                connections.close_all()
     print("Ensaio local aprovado: dump, age, restauração, cifra e autoria preservadas.")
 
 
